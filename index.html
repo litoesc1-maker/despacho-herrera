@@ -210,6 +210,8 @@ tbody tr:last-child td{border-bottom:none;}tbody tr:hover{background:#fafbff;}
       <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>Cobranza</div>
     <div class="nav-item" onclick="showPage('extras',this)">
       <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Servicios extra</div>
+    <div class="nav-item" onclick="showPage('financiero',this)">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>7. Panel financiero</div>
   </nav>
   <div class="sidebar-bottom">
     <div class="sidebar-user">
@@ -284,6 +286,20 @@ tbody tr:last-child td{border-bottom:none;}tbody tr:hover{background:#fafbff;}
         <thead><tr><th>Cliente</th><th>Tipo</th><th>Descripción</th><th>Fecha</th><th>Monto</th><th>Acción</th></tr></thead>
         <tbody id="pendientes-servicios-section"></tbody>
       </table>
+    </div>
+  </div>
+
+  <div id="page-financiero" class="page">
+    <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr)">
+      <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">Cobrado total</span><div class="kpi-ico ico-green">💵</div></div><div class="kpi-val" id="pf-total">$0</div><div class="kpi-sub">Honorarios + servicios + extras</div></div>
+      <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">Cobrado este mes</span><div class="kpi-ico ico-blue">📅</div></div><div class="kpi-val" id="pf-mes">$0</div><div class="kpi-sub" id="pf-mes-sub"></div></div>
+      <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">Por cobrar</span><div class="kpi-ico ico-yellow">⏳</div></div><div class="kpi-val" id="pf-porcobrar">$0</div><div class="kpi-sub" id="pf-porcobrar-sub"></div></div>
+      <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">Eficiencia de cobro</span><div class="kpi-ico ico-green">📈</div></div><div class="kpi-val" id="pf-efic">0%</div><div class="kpi-sub">Cobrado / (cobrado + por cobrar)</div></div>
+    </div>
+    <div class="card" style="margin-bottom:16px"><div class="card-header"><span class="card-title">Ingresos de los últimos 6 meses</span></div><div id="pf-barras" style="padding:16px 20px"></div></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      <div class="card"><div class="card-header"><span class="card-title">Ingresos por origen</span></div><div id="pf-origen" style="padding:16px 20px"></div></div>
+      <div class="card"><div class="card-header"><span class="card-title">Mayores adeudos</span></div><div id="pf-deudores" style="padding:16px 20px"></div></div>
     </div>
   </div>
 
@@ -650,17 +666,51 @@ function openModal(id){document.getElementById(id).classList.add('open');}
 function closeModal(id){document.getElementById(id).classList.remove('open');if(id==='modal-detalle')document.getElementById('delete-confirm-bar').style.display='none';}
 document.addEventListener('click',e=>{if(e.target.classList.contains('modal-overlay'))e.target.classList.remove('open');});
 
+function renderFinanciero(){
+  const hoy=new Date(),ym=d=>String(d).slice(0,7),mesAct=hoy.getFullYear()+'-'+String(hoy.getMonth()+1).padStart(2,'0');
+  const ing=[];let porCobrar=0,nAdeudo=0,nPend=0;
+  clientes.forEach(c=>{
+    (c.pagos||[]).forEach(p=>{
+      const m=Number(p.monto)||0;
+      if(p.estado==='pendiente'){porCobrar+=m;nPend++;}
+      else ing.push({f:p.fechaPago||p.fecha||'',m,o:(p.tipo==='servicio'||p.tipo==='extra')?'Servicios a clientes':'Honorarios mensuales'});
+    });
+    const ad=(c.mesesAdeudo||0)*(Number(c.honorarios)||0);
+    if(ad>0){porCobrar+=ad;nAdeudo++;}
+  });
+  (extras||[]).forEach(x=>{
+    const m=Number(x.monto)||0;
+    if(x.estado==='pendiente'){porCobrar+=m;nPend++;}
+    else ing.push({f:x.fecha||'',m,o:'Servicios extra'});
+  });
+  const total=ing.reduce((s,i)=>s+i.m,0),delMes=ing.filter(i=>ym(i.f)===mesAct);
+  const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
+  set('pf-total',fmt(total));
+  set('pf-mes',fmt(delMes.reduce((s,i)=>s+i.m,0)));set('pf-mes-sub',delMes.length+' cobros');
+  set('pf-porcobrar',fmt(porCobrar));set('pf-porcobrar-sub',nAdeudo+' clientes con adeudo, '+nPend+' pendientes');
+  set('pf-efic',(total+porCobrar>0?Math.round(total/(total+porCobrar)*100):0)+'%');
+  const meses=[];for(let i=5;i>=0;i--){const d=new Date(hoy.getFullYear(),hoy.getMonth()-i,1);meses.push({k:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),l:d.toLocaleDateString('es-MX',{month:'short'})});}
+  meses.forEach(m=>m.v=ing.filter(i=>ym(i.f)===m.k).reduce((s,i)=>s+i.m,0));
+  const max=Math.max(1,...meses.map(m=>m.v));
+  const barra=(l,v,pct,col)=>`<div style="display:flex;align-items:center;gap:10px;margin:7px 0;font-size:13px"><span style="width:70px;text-transform:capitalize">${l}</span><div style="flex:1;background:#f1f5f9;border-radius:6px;height:18px"><div style="width:${pct}%;background:${col};height:18px;border-radius:6px"></div></div><b style="width:90px;text-align:right">${fmt(v)}</b></div>`;
+  document.getElementById('pf-barras').innerHTML=meses.map(m=>barra(m.l,m.v,Math.round(m.v/max*100),'#2563eb')).join('');
+  const og={};ing.forEach(i=>og[i.o]=(og[i.o]||0)+i.m);
+  document.getElementById('pf-origen').innerHTML=Object.keys(og).length?Object.entries(og).sort((a,b)=>b[1]-a[1]).map(([k,v])=>barra(k,v,Math.round(v/Math.max(1,total)*100),'#16a34a')).join(''):'<div style="color:#94a3b8;font-size:13px">Aún no hay cobros registrados</div>';
+  const deud=clientes.map(c=>({n:c.nombre,v:(c.mesesAdeudo||0)*(Number(c.honorarios)||0)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v).slice(0,8);
+  document.getElementById('pf-deudores').innerHTML=deud.length?deud.map(d=>`<div style="display:flex;justify-content:space-between;margin:7px 0;font-size:13px"><span>${String(d.n).replace(/</g,'&lt;')}</span><b style="color:#dc2626">${fmt(d.v)}</b></div>`).join(''):'<div style="color:#94a3b8;font-size:13px">Sin adeudos 🎉</div>';
+}
 function showPage(name,el){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   document.getElementById('page-'+name).classList.add('active');
   if(el)el.classList.add('active');
-  const titles={dashboard:'Resumen General',clientes:'Lista de Clientes',cobranza:'Control de Cobranza',extras:'Servicios Extra'};
+  const titles={dashboard:'Resumen General',clientes:'Lista de Clientes',cobranza:'Control de Cobranza',extras:'Servicios Extra',financiero:'7. Panel financiero'};
   document.getElementById('pageTitle').textContent=titles[name]||name;
   if(name==='clientes')renderClientes();
   if(name==='cobranza')renderCobranza();
   if(name==='dashboard')renderDashboard();
   if(name==='extras')renderExtras();
+  if(name==='financiero')renderFinanciero();
 }
 function getStatusBadge(m){
   if(m===0)return'<span class="badge badge-green"><span class="badge-dot"></span>Al corriente</span>';
@@ -1167,7 +1217,7 @@ INSTRUCCIONES:
 - Da montos en formato $X,XXX.XX con separador de miles
 - Sé conciso pero completo`;
 }
-async function sendChat(){const input=document.getElementById('chat-input');const text=input.value.trim();if(!text)return;input.value='';addUserMsg(text);chatHistory.push({role:'user',content:text});addBotMsg('',true);try{const resp=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:1000,system:buildContexto(),messages:chatHistory})});const data=await resp.json();removeTyping();const reply=data.content?.[0]?.text||'No pude procesar tu consulta.';chatHistory.push({role:'assistant',content:reply});addBotMsg(reply);}catch(e){removeTyping();addBotMsg('Error al conectar. Intenta de nuevo.');}}
+async function sendChat(){const input=document.getElementById('chat-input');const text=input.value.trim();if(!text)return;input.value='';addUserMsg(text);chatHistory.push({role:'user',content:text});addBotMsg('',true);try{const resp=await fetch('/.netlify/functions/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:buildContexto(),messages:chatHistory})});const data=await resp.json();removeTyping();const reply=data.content?.[0]?.text||(data.error?'⚠️ '+data.error:'No pude procesar tu consulta.');chatHistory.push({role:'assistant',content:reply});addBotMsg(reply);}catch(e){removeTyping();addBotMsg('Error al conectar. Intenta de nuevo.');}}
 
 const USUARIOS=[{usuario:'nazario',clave:'DCHERRERA202652',nombre:'Nazario',rol:'admin'},{usuario:'carmen',clave:'DCHERRERA122026',nombre:'Carmen',rol:'empleado'},{usuario:'emmanuel',clave:'DCHERRERA122058',nombre:'Emmanuel',rol:'empleado'}];
 const SESSION_KEY='dch_session',TIMEOUT_MS=30*60*1000,WARNING_MS=25*60*1000;

@@ -1217,7 +1217,46 @@ INSTRUCCIONES:
 - Da montos en formato $X,XXX.XX con separador de miles
 - Sé conciso pero completo`;
 }
-async function sendChat(){const input=document.getElementById('chat-input');const text=input.value.trim();if(!text)return;input.value='';addUserMsg(text);chatHistory.push({role:'user',content:text});addBotMsg('',true);try{const resp=await fetch('/.netlify/functions/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:buildContexto(),messages:chatHistory})});const data=await resp.json();removeTyping();const reply=data.content?.[0]?.text||(data.error?'⚠️ '+data.error:'No pude procesar tu consulta.');chatHistory.push({role:'assistant',content:reply});addBotMsg(reply);}catch(e){removeTyping();addBotMsg('Error al conectar. Intenta de nuevo.');}}
+function botLocal(q){
+  const n=normNombre(q).replace(/[?¿!¡]/g,''),has=(...w)=>w.some(x=>n.includes(x));
+  const f=fmt,esc=s=>String(s).replace(/[<>&]/g,''),hoy=new Date(),mk=hoy.getFullYear()+'-'+String(hoy.getMonth()+1).padStart(2,'0');
+  const fp=p=>String(p.fechaPago||p.fecha||'').slice(0,7);
+  const pagados=clientes.flatMap(c=>(c.pagos||[]).filter(p=>p.estado!=='pendiente').map(p=>({c,p})));
+  const pend=clientes.flatMap(c=>(c.pagos||[]).filter(p=>p.estado==='pendiente').map(p=>({c,p})));
+  const exs=(extras||[]),exPend=exs.filter(x=>x.estado==='pendiente'),exPag=exs.filter(x=>x.estado!=='pendiente');
+  const deudores=clientes.filter(c=>getMesesAdeudo(c)>0).sort((a,b)=>getMesesAdeudo(b)*b.honorarios-getMesesAdeudo(a)*a.honorarios);
+  const totAd=deudores.reduce((s,c)=>s+getMesesAdeudo(c)*c.honorarios,0);
+  const cobMes=pagados.filter(x=>fp(x.p)===mk).reduce((s,x)=>s+(+x.p.monto||0),0)+exPag.filter(x=>String(x.fecha||'').slice(0,7)===mk).reduce((s,x)=>s+(+x.monto||0),0);
+  // cliente por nombre
+  const stop=new Set(['ESTADO','DE','DEL','LA','EL','DATOS','INFO','INFORMACION','CLIENTE','CUANTO','DEBE','PAGO','PAGOS','QUE','QUIEN','ES','CUANTOS','MESES','ADEUDO','TIENE','SOBRE','DAME','MUESTRAME','BUSCA','PENDIENTES','PENDIENTE','COBROS','HA','PAGADO','Y','A','POR','CUAL','CUALES','REPORTE','TELEFONO','RFC','CORREO']);
+  const toks=n.split(' ').filter(t=>t.length>2&&!stop.has(t));
+  if(toks.length&&!has('REPORTE DEL MES','RESUMEN')){
+    const hits=clientes.map(c=>({c,s:toks.filter(t=>normNombre(c.nombre).includes(t)).length})).filter(x=>x.s>0).sort((a,b)=>b.s-a.s);
+    if(hits.length&&hits[0].s===toks.length||hits.length&&hits[0].s>=2){
+      const top=hits.filter(x=>x.s===hits[0].s).slice(0,5);
+      if(top.length>1)return'Encontré varios clientes, ¿cuál es?\n'+top.map(x=>'• '+esc(x.c.nombre)).join('\n');
+      const c=top[0].c,m=getMesesAdeudo(c),pp=(c.pagos||[]).filter(p=>p.estado==='pendiente'),ult=(c.pagos||[]).filter(p=>p.estado!=='pendiente').slice(-3);
+      return `*${esc(c.nombre)}*\n• RFC: ${esc(c.rfc||'—')}\n• Teléfono: ${esc(c.telefono||'—')}\n• Servicio: ${esc(c.servicio||'—')}\n• Honorarios: ${c.honorarios?f(c.honorarios)+' /mes':'sin definir'}\n• Adeudo: ${m?m+' mes(es) = '+f(m*c.honorarios):'al corriente'}\n• Servicios pendientes: ${pp.length?pp.map(p=>esc(p.descripcion||p.tipo||'servicio')+' '+f(p.monto)).join(', '):'ninguno'}\n• Últimos pagos: ${ult.length?ult.map(p=>f(p.monto)+' ('+(p.fechaPago||p.fecha||'')+')').join(', '):'sin pagos registrados'}`;
+    }
+  }
+  if(has('QUIEN DEBE','DEBEN','MOROSO','ADEUDO','DEUDA','ATRASAD')){
+    if(!deudores.length)return'Nadie tiene adeudo de honorarios 🎉';
+    return `*${deudores.length} cliente(s) con adeudo — total ${f(totAd)}*\n`+deudores.slice(0,15).map(c=>`• ${esc(c.nombre)}: ${getMesesAdeudo(c)} mes(es) — ${f(getMesesAdeudo(c)*c.honorarios)}`).join('\n')+(deudores.length>15?`\n…y ${deudores.length-15} más (ver pestaña Cobranza)`:'');
+  }
+  if(has('PENDIENTE','POR COBRAR','FALTA')){
+    const tot=pend.reduce((s,x)=>s+(+x.p.monto||0),0)+exPend.reduce((s,x)=>s+(+x.monto||0),0);
+    if(!pend.length&&!exPend.length)return'No hay servicios pendientes de cobro ✅';
+    return `*Servicios pendientes — ${f(tot)}*\n`+pend.slice(0,15).map(x=>`• ${esc(x.c.nombre)}: ${esc(x.p.descripcion||x.p.tipo||'servicio')} — ${f(x.p.monto)}`).join('\n')+exPend.slice(0,10).map(x=>`\n• (extra) ${esc(x.nombre)}: ${f(x.monto)}`).join('');
+  }
+  if(has('REPORTE','RESUMEN','CUANTO SE','COBRADO','COBRAMOS','INGRESO','MES')){
+    const delMes=pagados.filter(x=>fp(x.p)===mk);
+    return `*Reporte de ${hoy.toLocaleDateString('es-MX',{month:'long',year:'numeric'})}*\n• Cobrado este mes: ${f(cobMes)}\n• Cobros de clientes: ${delMes.length}\n• Adeudo de honorarios: ${f(totAd)} (${deudores.length} clientes)\n• Servicios pendientes: ${pend.length+exPend.length}\n• Clientes registrados: ${clientes.length}`;
+  }
+  if(has('EXTRA'))return `*Servicios extra*\n• Registrados: ${exs.length}\n• Cobrados: ${f(exPag.reduce((s,x)=>s+(+x.monto||0),0))}\n• Pendientes: ${exPend.length} (${f(exPend.reduce((s,x)=>s+(+x.monto||0),0))})`;
+  if(has('CUANTOS CLIENTES','TOTAL DE CLIENTES','NUMERO DE CLIENTES'))return `Hay ${clientes.length} clientes registrados; ${clientes.filter(c=>getMesesAdeudo(c)===0).length} están al corriente.`;
+  return 'No entendí esa pregunta. Prueba con:\n• *"¿Quién debe?"*\n• *"Reporte del mes"*\n• *"Pendientes de cobro"*\n• *"Servicios extra"*\n• *"Estado de [nombre del cliente]"*';
+}
+async function sendChat(){const input=document.getElementById('chat-input');const text=input.value.trim();if(!text)return;input.value='';addUserMsg(text.replace(/[<>]/g,''));chatHistory.push({role:'user',content:text});addBotMsg('',true);let reply=null;try{const resp=await fetch('/.netlify/functions/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:buildContexto(),messages:chatHistory})});if(resp.ok){const data=await resp.json();reply=data.content?.[0]?.text||null;}}catch(e){}if(!reply){try{reply=botLocal(text);}catch(e){reply='Ocurrió un error al consultar los datos.';}}removeTyping();chatHistory.push({role:'assistant',content:reply});addBotMsg(reply);}
 
 const USUARIOS=[{usuario:'nazario',clave:'DCHERRERA202652',nombre:'Nazario',rol:'admin'},{usuario:'carmen',clave:'DCHERRERA122026',nombre:'Carmen',rol:'empleado'},{usuario:'emmanuel',clave:'DCHERRERA122058',nombre:'Emmanuel',rol:'empleado'}];
 const SESSION_KEY='dch_session',TIMEOUT_MS=30*60*1000,WARNING_MS=25*60*1000;

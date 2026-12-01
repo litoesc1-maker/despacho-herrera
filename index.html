@@ -301,6 +301,7 @@ tbody tr:last-child td{border-bottom:none;}tbody tr:hover{background:#fafbff;}
       <div class="card"><div class="card-header"><span class="card-title">Ingresos por origen</span></div><div id="pf-origen" style="padding:16px 20px"></div></div>
       <div class="card"><div class="card-header"><span class="card-title">Mayores adeudos</span></div><div id="pf-deudores" style="padding:16px 20px"></div></div>
     </div>
+    <div class="card" style="margin-top:16px"><div class="card-header"><span class="card-title">Control de folios de recibos</span><span id="pf-folio-info" style="font-size:12px;color:#6b7280"></span></div><div style="padding:8px 20px 16px;overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr style="text-align:left;color:#6b7280"><th style="padding:6px">Folio</th><th>Fecha</th><th>Cliente</th><th>Concepto</th><th style="text-align:right">Monto</th></tr></thead><tbody id="pf-folios"></tbody></table></div></div>
   </div>
 
   <div id="page-extras" class="page">
@@ -551,11 +552,11 @@ function rowToCliente(r,pagosRows=[]){
     notas:r.notas||'',fechaRegistro:r.fecha_registro,
     pagos:pagosRows.filter(p=>p.cliente_id===r.id).map(p=>
       ({id:p.id,fecha:p.fecha,monto:parseFloat(p.monto)||0,tipo:p.tipo||'Honorarios mensuales',
-        descripcion:p.descripcion||'',estado:p.estado||'pagado',meses:p.meses||null,fechaPago:p.fecha_pago||null}))
+        descripcion:p.descripcion||'',estado:p.estado||'pagado',meses:p.meses||null,fechaPago:p.fecha_pago||null,folio:p.folio||null}))
   };
 }
 function clienteToRow(c){return{id:c.id,nombre:c.nombre,rfc:c.rfc||null,telefono:c.telefono||null,email:c.email||null,servicio:c.servicio||null,honorarios:c.honorarios,meses_adeudo:c.mesesAdeudo||0,notas:c.notas||null};}
-function pagoToRow(p,cId){return{id:p.id,cliente_id:cId,fecha:p.fecha,monto:p.monto,tipo:p.tipo||null,descripcion:p.descripcion||null,estado:p.estado||'pagado',meses:p.meses||null,fecha_pago:p.fechaPago||null};}
+function pagoToRow(p,cId){return{id:p.id,cliente_id:cId,fecha:p.fecha,monto:p.monto,tipo:p.tipo||null,descripcion:p.descripcion||null,estado:p.estado||'pagado',meses:p.meses||null,fecha_pago:p.fechaPago||null,...(localStorage.getItem('dch_folio_col')==='1'&&p.folio?{folio:p.folio}:{})};}
 function extraToRow(x){return{id:x.id,nombre:x.nombre,telefono:x.telefono||null,email:x.email||null,tipo:x.tipo||null,descripcion:x.descripcion||null,monto:x.monto,fecha:x.fecha||null,estado:x.estado||'pagado'};}
 
 async function sbUpsertCliente(c){await sb.upsert('clientes',clienteToRow(c));marcarEnNube([c.id]);}
@@ -586,6 +587,7 @@ async function loadData(){
 async function syncFromSupabase(){
   let soloLocal=[];
   try{
+    try{await sb.get('pagos','select=folio&limit=1');localStorage.setItem('dch_folio_col','1');}catch(e){localStorage.setItem('dch_folio_col','0');}
     const[cRows,pRows,eRows]=await Promise.all([
       sb.get('clientes','order=nombre'),
       sb.get('pagos','order=fecha'),
@@ -599,6 +601,7 @@ async function syncFromSupabase(){
     soloLocal=clientes.filter(c=>!enNube.has(c.id)&&!conocidos.has(c.id)&&!((c.pagos||[]).length===0&&nombresNube.has(normNombre(c.nombre))));
     clientes=remoto.concat(soloLocal);ordenarClientes();
     localStorage.setItem('dch_nube_ids',JSON.stringify([...enNube]));
+    try{asignarFolios();}catch(e){}
     extras=eRows.map(r=>({id:r.id,nombre:r.nombre,telefono:r.telefono||'',email:r.email||'',tipo:r.tipo||'',descripcion:r.descripcion||'',monto:parseFloat(r.monto)||0,fecha:r.fecha||'',estado:r.estado||'pagado'}));
     modoOffline=false;
     localStorage.setItem('dch_v2',JSON.stringify(clientes));
@@ -622,7 +625,22 @@ async function reconectar(){
   await loadData();
   renderDashboard();renderClientes();renderCobranza();renderExtras();
 }
-function saveData(){localStorage.setItem('dch_v2',JSON.stringify(clientes));}
+function asignarFolios(){
+  let mapa={};try{mapa=JSON.parse(localStorage.getItem('dch_folios')||'{}');}catch{}
+  let max=parseInt(localStorage.getItem('dch_folio_n')||'0')||0;
+  const todos=[];clientes.forEach(c=>(c.pagos||[]).forEach(p=>{if(p.estado!=='pendiente')todos.push({c,p});}));
+  todos.forEach(({p})=>{if(!p.folio&&mapa[p.id])p.folio=mapa[p.id];if(p.folio&&p.folio>max)max=p.folio;});
+  const nuevos=todos.filter(x=>!x.p.folio).sort((a,b)=>String(a.p.fechaPago||a.p.fecha||'').localeCompare(String(b.p.fechaPago||b.p.fecha||''))||String(a.p.id).localeCompare(String(b.p.id)));
+  nuevos.forEach(x=>{x.p.folio=++max;});
+  todos.forEach(({p})=>{mapa[p.id]=p.folio;});
+  try{localStorage.setItem('dch_folios',JSON.stringify(mapa));localStorage.setItem('dch_folio_n',String(max));}catch{}
+  if(nuevos.length&&localStorage.getItem('dch_folio_col')==='1'&&typeof sbBgSync==='function'&&typeof sb!=='undefined'){
+    sbBgSync(async()=>{await sb.upsert('pagos',nuevos.map(x=>pagoToRow(x.p,x.c.id)));});
+  }
+  return nuevos.length;
+}
+function fmtFolio(p){return p&&p.folio?'REC-'+String(p.folio).padStart(5,'0'):'REC-—';}
+function saveData(){try{asignarFolios();}catch(e){}localStorage.setItem('dch_v2',JSON.stringify(clientes));}
 function saveExtrasData(){localStorage.setItem('dch_ex',JSON.stringify(extras));}
 async function sbBgSync(fn){
   // Fire-and-forget background Supabase sync — completely silent
@@ -696,6 +714,11 @@ function renderFinanciero(){
   document.getElementById('pf-barras').innerHTML=meses.map(m=>barra(m.l,m.v,Math.round(m.v/max*100),'#2563eb')).join('');
   const og={};ing.forEach(i=>og[i.o]=(og[i.o]||0)+i.m);
   document.getElementById('pf-origen').innerHTML=Object.keys(og).length?Object.entries(og).sort((a,b)=>b[1]-a[1]).map(([k,v])=>barra(k,v,Math.round(v/Math.max(1,total)*100),'#16a34a')).join(''):'<div style="color:#94a3b8;font-size:13px">Aún no hay cobros registrados</div>';
+  try{asignarFolios();}catch(e){}
+  const recs=[];clientes.forEach(c=>(c.pagos||[]).forEach(p=>{if(p.estado!=='pendiente')recs.push({c,p});}));
+  recs.sort((a,b)=>(b.p.folio||0)-(a.p.folio||0));
+  const fi=document.getElementById('pf-folio-info');if(fi)fi.textContent=recs.length+' recibos emitidos · último folio '+(recs.length?fmtFolio(recs[0].p):'—')+' · siguiente '+'REC-'+String((parseInt(localStorage.getItem('dch_folio_n')||'0')||0)+1).padStart(5,'0');
+  const ft=document.getElementById('pf-folios');if(ft)ft.innerHTML=recs.length?recs.slice(0,25).map(x=>`<tr style="border-top:1px solid #f1f5f9"><td style="padding:6px"><b>${fmtFolio(x.p)}</b></td><td>${String(x.p.fechaPago||x.p.fecha||'').slice(0,10)}</td><td>${String(x.c.nombre).replace(/</g,'&lt;')}</td><td>${String(x.p.descripcion||x.p.tipo||'Pago').replace(/</g,'&lt;')}</td><td style="text-align:right">${fmt(x.p.monto)}</td></tr>`).join(''):'<tr><td colspan="5" style="padding:10px;color:#94a3b8">Aún no hay recibos</td></tr>';
   const deud=clientes.map(c=>({n:c.nombre,v:(c.mesesAdeudo||0)*(Number(c.honorarios)||0)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v).slice(0,8);
   document.getElementById('pf-deudores').innerHTML=deud.length?deud.map(d=>`<div style="display:flex;justify-content:space-between;margin:7px 0;font-size:13px"><span>${String(d.n).replace(/</g,'&lt;')}</span><b style="color:#dc2626">${fmt(d.v)}</b></div>`).join(''):'<div style="color:#94a3b8;font-size:13px">Sin adeudos 🎉</div>';
 }
@@ -1086,12 +1109,13 @@ function openRecibo(id){
   const pagos=(c.pagos||[]).filter(p=>p.estado!=='pendiente').slice().reverse();
   const sel=document.getElementById('recibo-pago-sel');
   if(!pagos.length){sel.innerHTML='<option>Sin pagos registrados</option>';document.getElementById('recibo-preview').innerHTML='<div style="padding:32px;text-align:center;color:#9ca3af;font-size:13px;">Sin pagos registrados.</div>';openModal('modal-recibo');return;}
-  sel.innerHTML=pagos.map(p=>`<option value="${p.id}">${p.descripcion||p.tipo||'Pago'} — ${p.fecha?new Date(p.fecha+'T12:00:00').toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'}):'—'} — ${fmt(p.monto)}</option>`).join('');
+  sel.innerHTML=pagos.map(p=>`<option value="${p.id}">${fmtFolio(p)} · ${p.descripcion||p.tipo||'Pago'} — ${p.fecha?new Date(p.fecha+'T12:00:00').toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'}):'—'} — ${fmt(p.monto)}</option>`).join('');
   openModal('modal-recibo');previsualizarRecibo();
 }
 function getReciboHTML(c,pago){
   const fecha=pago.fecha?new Date(pago.fecha+'T12:00:00').toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'}):new Date().toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'});
-  const folio='REC-'+pago.id.slice(0,8).toUpperCase();
+  if(!pago.folio){try{asignarFolios();saveData();}catch(e){}}
+  const folio=fmtFolio(pago);
   const monto=Number(pago.monto).toLocaleString('es-MX',{minimumFractionDigits:2});
   const logoSrc=document.querySelector('.sidebar-brand-logo img')?.src||'';
   return`<div style="font-family:'Helvetica Neue',Arial,sans-serif;max-width:520px;margin:0 auto;padding:32px;color:#111;">

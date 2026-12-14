@@ -123,6 +123,7 @@ tbody tr:last-child td{border-bottom:none;}tbody tr:hover{background:#fafbff;}
 .logo-banner{display:flex;align-items:center;gap:18px;background:var(--bg-white);border:1px solid var(--border);border-radius:var(--radius);padding:18px 22px;box-shadow:var(--shadow);margin-bottom:22px;}
 .logo-banner img{width:64px;height:64px;border-radius:12px;flex-shrink:0;object-fit:contain;}
 .logo-banner-title{font-family:var(--font-display);font-size:19px;font-weight:700;}.logo-banner-sub{font-size:12.5px;color:var(--text-secondary);margin-top:2px;}
+.rol-consulta #btn-edit-cliente,.rol-consulta #btn-pagar-cliente,.rol-consulta .btn-success{display:none!important}
 .role-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:20px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;}
 .role-admin{background:rgba(124,58,237,.2);color:#a78bfa;}.role-empleado{background:rgba(79,142,247,.15);color:#60a5fa;}
 /* LOGIN */
@@ -218,6 +219,8 @@ tbody tr:last-child td{border-bottom:none;}tbody tr:hover{background:#fafbff;}
       <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>Facturas por emitir</div>
     <div class="nav-item" onclick="showPage('caja',this)">
       <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Reporte de caja</div>
+    <div class="nav-item" id="nav-bitacora" style="display:none" onclick="showPage('bitacora',this)">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Bitácora</div>
   </nav>
   <div class="sidebar-bottom">
     <div class="sidebar-user">
@@ -324,6 +327,12 @@ tbody tr:last-child td{border-bottom:none;}tbody tr:hover{background:#fafbff;}
       <div class="table-wrap"><table><thead><tr><th>Fecha</th><th style="text-align:center">Cobros</th><th style="text-align:right">Efectivo</th><th style="text-align:right">Transferencia</th><th style="text-align:right">Total</th></tr></thead><tbody id="cj-dias"></tbody></table></div></div>
     <div class="card"><div class="card-header"><span class="card-title">Detalle de cobros</span></div>
       <div class="table-wrap"><table><thead><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>Concepto</th><th>Método</th><th style="text-align:right">Monto</th><th></th></tr></thead><tbody id="cj-det"></tbody></table></div></div>
+  </div>
+
+  <div id="page-bitacora" class="page">
+    <div class="card"><div class="card-header"><div><div class="card-title">Bitácora de movimientos</div><div class="card-sub">Quién hizo qué y cuándo (solo administrador)</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="form-input" id="bi-q" placeholder="Buscar..." oninput="renderBitacora()" style="width:160px"><select class="form-select" id="bi-user" onchange="renderBitacora()"></select><select class="form-select" id="bi-acc" onchange="renderBitacora()"></select></div></div>
+      <div class="table-wrap"><table><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr></thead><tbody id="bi-body"></tbody></table></div></div>
   </div>
 
   <div id="page-honorarios" class="page">
@@ -459,6 +468,17 @@ tbody tr:last-child td{border-bottom:none;}tbody tr:hover{background:#fafbff;}
     <div class="form-group"><label class="form-label">Método de pago</label><select class="form-select" id="pe-metodo"><option>Efectivo</option><option>Transferencia</option></select></div>
   </div>
   <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('modal-pago-extra')">Cancelar</button><button class="btn btn-success" onclick="confirmarPagoExtra()">Guardar pago</button></div>
+</div></div>
+
+<!-- MODAL CANCELAR COBRO -->
+<div class="modal-overlay" id="modal-cancel"><div class="modal" style="max-width:420px">
+  <div class="modal-header"><div class="modal-title">Cancelar cobro</div><div class="modal-close" onclick="closeModal('modal-cancel')">✕</div></div>
+  <div class="modal-body">
+    <div id="cancel-info" style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:11px 14px;font-size:13px;margin-bottom:12px"></div>
+    <div class="form-group"><label class="form-label">Motivo de la cancelación *</label><textarea class="form-input" id="cancel-motivo" rows="3" placeholder="Ej. Se capturó el monto equivocado"></textarea></div>
+    <div style="font-size:12px;color:#64748b;margin-top:8px">El cobro se elimina, los meses vuelven a quedar pendientes y queda registrado en la bitácora con tu nombre.</div>
+  </div>
+  <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('modal-cancel')">Volver</button><button class="btn btn-sm" style="background:#dc2626;color:#fff" onclick="confirmarCancelacion()">Cancelar cobro</button></div>
 </div></div>
 
 <!-- MODAL HONORARIOS (agregar / editar mensualidad) -->
@@ -665,7 +685,7 @@ async function loadData(){
 async function syncFromSupabase(){
   let soloLocal=[];
   try{
-    for(const[t,col,key]of[['pagos','metodo_pago','dch_met_col'],['pagos','facturado','dch_fac_col'],['clientes','requiere_factura','dch_cfa_col'],['extras','metodo_pago','dch_exm_col'],['extras','folio','dch_exf_col']]){try{await sb.get(t,'select='+col+'&limit=1');localStorage.setItem(key,'1');}catch(e){localStorage.setItem(key,'0');}}
+    for(const[t,col,key]of[['pagos','metodo_pago','dch_met_col'],['pagos','facturado','dch_fac_col'],['clientes','requiere_factura','dch_cfa_col'],['extras','metodo_pago','dch_exm_col'],['extras','folio','dch_exf_col'],['bitacora','id','dch_bit_col']]){try{await sb.get(t,'select='+col+'&limit=1');localStorage.setItem(key,'1');}catch(e){localStorage.setItem(key,'0');}}
     try{await sb.get('pagos','select=periodos&limit=1');localStorage.setItem('dch_per_col','1');}catch(e){localStorage.setItem('dch_per_col','0');}
     try{await sb.get('pagos','select=folio&limit=1');localStorage.setItem('dch_folio_col','1');}catch(e){localStorage.setItem('dch_folio_col','0');}
     const[cRows,pRows,eRows]=await Promise.all([
@@ -684,6 +704,7 @@ async function syncFromSupabase(){
     try{asignarFolios();}catch(e){}
     extras=eRows.map(r=>({id:r.id,nombre:r.nombre,telefono:r.telefono||'',email:r.email||'',tipo:r.tipo||'',descripcion:r.descripcion||'',monto:parseFloat(r.monto)||0,fecha:r.fecha||'',estado:r.estado||'pagado',metodo:r.metodo_pago||'',folio:r.folio||null}));
     try{restaurarMeta();asignarFolios();}catch(e){}
+    try{await sincronizarBitacora();}catch(e){}
     modoOffline=false;
     localStorage.setItem('dch_v2',JSON.stringify(clientes));
     localStorage.setItem('dch_ex',JSON.stringify(extras));
@@ -727,7 +748,7 @@ function renderChipsMeses(){
 function togglePerMes(k){if(pagoPerSel.has(k))pagoPerSel.delete(k);else pagoPerSel.add(k);document.getElementById('f-meses-pago').value=Math.max(1,pagoPerSel.size);actualizarTotalMes();renderChipsMeses();}
 function cambiarNumMeses(){const c=pagoClienteActual;if(c){const n=Math.max(1,parseInt(document.getElementById('f-meses-pago').value)||1);pagoPerSel=new Set(sugerirMeses(c,n));const f=[...pagoPerSel].sort()[0];if(f)pagoAnio=+f.slice(0,4);}actualizarTotalMes();renderChipsMeses();}
 function openPagoMes(id,k){openPago(id);pagoPerSel=new Set([k]);pagoAnio=+k.slice(0,4);document.getElementById('f-meses-pago').value=1;actualizarTotalMes();renderChipsMeses();setPagoTab('mes');}
-function refrescarPaginaActiva(){const a=document.querySelector('.page.active');if(!a)return;if(a.id==='page-financiero')renderFinanciero();if(a.id==='page-honorarios')renderHonorarios();if(a.id==='page-facturas')renderFacturas();if(a.id==='page-caja')renderCaja();}
+function refrescarPaginaActiva(){const a=document.querySelector('.page.active');if(!a)return;if(a.id==='page-financiero')renderFinanciero();if(a.id==='page-honorarios')renderHonorarios();if(a.id==='page-facturas')renderFacturas();if(a.id==='page-caja')renderCaja();if(a.id==='page-bitacora')renderBitacora();}
 function asignarFolios(){
   let mapa={};try{mapa=JSON.parse(localStorage.getItem('dch_folios')||'{}');}catch{}
   let max=parseInt(localStorage.getItem('dch_folio_n')||'0')||0;
@@ -850,7 +871,7 @@ function renderFinanciero(){
   recs.sort((a,b)=>(b.p.folio||0)-(a.p.folio||0));
   const fi=document.getElementById('pf-folio-info');if(fi)fi.textContent=recs.length+' recibos emitidos · último folio '+(recs.length?fmtFolio(recs[0].p):'—')+' · siguiente '+'REC-'+String((parseInt(localStorage.getItem('dch_folio_n')||'0')||0)+1).padStart(5,'0');
   const ft=document.getElementById('pf-folios');if(ft)ft.innerHTML=recs.length?recs.slice(0,25).map(x=>`<tr style="border-top:1px solid #f1f5f9;cursor:pointer" title="Clic para ver/imprimir el recibo" onclick="${x.ex?`mostrarReciboExtra('${x.p.id}')`:`mostrarReciboAuto('${x.c.id}','${x.p.id}')`}"><td style="padding:6px"><b>${fmtFolio(x.p)}</b></td><td>${String(x.p.fechaPago||x.p.fecha||'').slice(0,10)}</td><td>${String(x.c.nombre).replace(/</g,'&lt;')}</td><td>${String(x.p.descripcion||x.p.tipo||'Pago').replace(/</g,'&lt;')}</td><td style="text-align:right">${fmt(x.p.monto)}</td></tr>`).join(''):'<tr><td colspan="5" style="padding:10px;color:#94a3b8">Aún no hay recibos</td></tr>';
-  const deud=clientes.map(c=>({n:c.nombre,v:(c.mesesAdeudo||0)*(Number(c.honorarios)||0)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v).slice(0,8);
+  const deud=clientes.map(c=>({n:c.nombre,v:getMesesAdeudo(c)*(Number(c.honorarios)||0)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v).slice(0,8);
   document.getElementById('pf-deudores').innerHTML=deud.length?deud.map(d=>`<div style="display:flex;justify-content:space-between;margin:7px 0;font-size:13px"><span>${String(d.n).replace(/</g,'&lt;')}</span><b style="color:#dc2626">${fmt(d.v)}</b></div>`).join(''):'<div style="color:#94a3b8;font-size:13px">Sin adeudos 🎉</div>';
 }
 function renderFacturas(){
@@ -863,9 +884,9 @@ function renderFacturas(){
   const esc=s=>String(s==null?'':s).replace(/[<>&]/g,'');
   document.getElementById('fa-body').innerHTML=pend.length?pend.map(({c,p})=>`<tr><td><b>${fmtFolio(p)}</b></td><td>${String(p.fechaPago||p.fecha||'').slice(0,10)}</td><td class="td-name">${esc(c.nombre)}</td><td>${c.rfc?esc(c.rfc):'<span style="color:#dc2626;font-weight:600">Falta RFC</span>'}</td><td>${esc(p.descripcion||p.tipo||'')}</td><td>${esc(p.metodo||'—')}</td><td style="text-align:right;font-weight:700">${fmt(p.monto)}</td><td style="white-space:nowrap"><button class="btn btn-outline btn-sm" style="color:#7c3aed;border-color:#7c3aed" onclick="mostrarReciboAuto('${c.id}','${p.id}')">📄</button> <button class="btn btn-outline btn-sm" onclick="marcarFacturada('${c.id}','${p.id}')">Marcar emitida</button></td></tr>`).join(''):'<tr><td colspan="8" style="padding:24px;text-align:center;color:#94a3b8">'+(cl.length?'No hay facturas pendientes de emitir 🎉':'Aún no marcas clientes que requieran factura (Clientes → editar).')+'</td></tr>';
 }
-function marcarFacturada(cid,pid){
+function marcarFacturada(cid,pid){if(!exige('editar'))return;
   const c=clientes.find(x=>x.id===cid);if(!c)return;const p=(c.pagos||[]).find(x=>x.id===pid);if(!p)return;
-  p.facturado=true;saveData();sbBgSync(async()=>{await sbUpsertPago(p,c.id);});renderFacturas();toast('Factura marcada como emitida ✓');
+  p.facturado=true;saveData();logAccion('Factura emitida',c.nombre+' · '+fmtFolio(p)+' · '+fmt(p.monto));sbBgSync(async()=>{await sbUpsertPago(p,c.id);});renderFacturas();toast('Factura marcada como emitida ✓');
 }
 let hoAnio=new Date().getFullYear(),hoVista='mes',hoYM=ymAct(),hoFiltro='todos',honEditId=null;
 function hoNav(d){if(hoVista==='mes'){hoYM=d>0?ymNext(hoYM):ymPrev(hoYM);hoAnio=+hoYM.slice(0,4);}else hoAnio+=d;renderHonorarios();}
@@ -875,11 +896,11 @@ function openHon(id){honEditId=id||null;const c=id?clientes.find(x=>x.id===id):n
   const ci=document.getElementById('hon-cliente');ci.value=c?c.nombre:'';ci.disabled=!!c;document.getElementById('hon-monto').value=c?(c.honorarios||''):'';
   document.getElementById('hon-lista').innerHTML=clientes.filter(x=>!(+x.honorarios>0)).map(x=>'<option value="'+String(x.nombre).replace(/"/g,'&quot;')+'">').join('');
   openModal('modal-hon');}
-async function guardarHon(){
+async function guardarHon(){if(!exige('editar'))return;
   const monto=parseFloat(document.getElementById('hon-monto').value);if(!(monto>0)){toast('Escribe la mensualidad');return;}
   let c=honEditId?clientes.find(x=>x.id===honEditId):null;
   if(!c){const n=normNombre(document.getElementById('hon-cliente').value);c=clientes.find(x=>normNombre(x.nombre)===n);if(!c){toast('Elige un cliente de la lista');return;}}
-  c.honorarios=monto;if(!c.mesesAdeudo&&!(c.pagos||[]).some(p=>p.periodos&&p.periodos.length))c.mesesAdeudo=1;
+  c.honorarios=monto;if(!c.mesesAdeudo&&!(c.pagos||[]).some(p=>p.periodos&&p.periodos.length))c.mesesAdeudo=1;logAccion('Mensualidad definida',c.nombre+' · '+fmt(monto)+'/mes');
   saveData();closeModal('modal-hon');toast('Mensualidad de '+c.nombre+' guardada ✓');showSync('Guardado ✓',true);
   sbBgSync(async()=>{await sbUpsertCliente(c);});renderHonorarios();try{renderDashboard();renderClientes();renderCobranza();}catch(e){}}
 function renderHonorarios(){
@@ -939,8 +960,8 @@ function cajaDatos(){
   const L=[];
   clientes.forEach(c=>(c.pagos||[]).forEach(p=>{if(p.estado==='pendiente')return;
     const hon=!!(p.periodos&&p.periodos.length);
-    L.push({f:String(p.fechaPago||p.fecha||'').slice(0,10),cli:c.nombre,con:hon?'Honorarios '+p.periodos.map(periodoLabel).join(', '):(p.descripcion||p.tipo||'Servicio'),hon,met:p.metodo||'Efectivo',m:+p.monto||0,folio:fmtFolio(p),rec:`mostrarReciboAuto('${c.id}','${p.id}')`});}));
-  (extras||[]).forEach(x=>{if(x.estado==='pendiente')return;L.push({f:String(x.fecha||'').slice(0,10),cli:x.nombre,con:(x.tipo||'Servicio extra')+(x.descripcion?' · '+x.descripcion:''),hon:false,met:x.metodo||'Efectivo',m:+x.monto||0,folio:fmtFolio(x),rec:`mostrarReciboExtra('${x.id}')`});});
+    L.push({f:String(p.fechaPago||p.fecha||'').slice(0,10),cli:c.nombre,con:hon?'Honorarios '+p.periodos.map(periodoLabel).join(', '):(p.descripcion||p.tipo||'Servicio'),hon,met:p.metodo||'Efectivo',m:+p.monto||0,folio:fmtFolio(p),rec:`mostrarReciboAuto('${c.id}','${p.id}')`,can:`pedirCancelarPago('${c.id}','${p.id}')`});}));
+  (extras||[]).forEach(x=>{if(x.estado==='pendiente')return;L.push({f:String(x.fecha||'').slice(0,10),cli:x.nombre,con:(x.tipo||'Servicio extra')+(x.descripcion?' · '+x.descripcion:''),hon:false,met:x.metodo||'Efectivo',m:+x.monto||0,folio:fmtFolio(x),rec:`mostrarReciboExtra('${x.id}')`,can:`pedirCancelarExtra('${x.id}')`});});
   return L.filter(r=>(!d||r.f>=d)&&(!h||r.f<=h)&&(!m||r.met===m)&&(!cc||(cc==='hon'?r.hon:!r.hon))).sort((a,b)=>b.f.localeCompare(a.f)||String(b.folio).localeCompare(String(a.folio)));
 }
 function fFechaMx(f){if(!f)return'—';const[y,m,d]=f.split('-');const dias=['dom','lun','mar','mié','jue','vie','sáb'];return dias[new Date(+y,+m-1,+d).getDay()]+' '+d+'/'+m+'/'+y;}
@@ -956,7 +977,7 @@ function renderCaja(){
   const fs=Object.keys(dias).sort().reverse();
   document.getElementById('cj-dias').innerHTML=fs.length?fs.map(f=>{const a=dias[f];return `<tr><td>${fFechaMx(f)}</td><td style="text-align:center">${a.length}</td><td style="text-align:right">${fmt(sum(a.filter(r=>r.met==='Efectivo')))}</td><td style="text-align:right">${fmt(sum(a.filter(r=>r.met!=='Efectivo')))}</td><td style="text-align:right;font-weight:700">${fmt(sum(a))}</td></tr>`;}).join('')+`<tr style="background:#f8fafc;font-weight:700"><td>Total</td><td style="text-align:center">${L.length}</td><td style="text-align:right">${fmt(sum(efe))}</td><td style="text-align:right">${fmt(sum(tra))}</td><td style="text-align:right">${fmt(T)}</td></tr>`:'<tr><td colspan="5" style="padding:22px;text-align:center;color:#94a3b8">Sin cobros en este periodo</td></tr>';
   const esc=t=>String(t).replace(/</g,'&lt;');
-  document.getElementById('cj-det').innerHTML=L.length?L.map(r=>`<tr><td>${r.folio}</td><td>${fFechaMx(r.f)}</td><td class="td-name">${esc(r.cli)}</td><td>${esc(r.con)}</td><td><span class="badge" style="background:${r.met==='Efectivo'?'#fef9c3':'#dbeafe'};color:${r.met==='Efectivo'?'#a16207':'#1d4ed8'}">${esc(r.met)}</span></td><td style="text-align:right;font-weight:600">${fmt(r.m)}</td><td><button class="btn btn-outline btn-sm" title="Ver recibo" onclick="${r.rec}">📄</button></td></tr>`).join(''):'<tr><td colspan="7" style="padding:22px;text-align:center;color:#94a3b8">Sin cobros en este periodo</td></tr>';
+  document.getElementById('cj-det').innerHTML=L.length?L.map(r=>`<tr><td>${r.folio}</td><td>${fFechaMx(r.f)}</td><td class="td-name">${esc(r.cli)}</td><td>${esc(r.con)}</td><td><span class="badge" style="background:${r.met==='Efectivo'?'#fef9c3':'#dbeafe'};color:${r.met==='Efectivo'?'#a16207':'#1d4ed8'}">${esc(r.met)}</span></td><td style="text-align:right;font-weight:600">${fmt(r.m)}</td><td><button class="btn btn-outline btn-sm" title="Ver recibo" onclick="${r.rec}">📄</button> <button class="btn btn-outline btn-sm" title="Cancelar este cobro" style="color:#dc2626" onclick="${r.can}">✕</button></td></tr>`).join(''):'<tr><td colspan="7" style="padding:22px;text-align:center;color:#94a3b8">Sin cobros en este periodo</td></tr>';
 }
 function cajaCSV(){const L=cajaDatos().slice().reverse(),q=v=>'"'+String(v).replace(/"/g,'""')+'"';
   const csv='﻿Folio,Fecha,Cliente,Concepto,Método,Monto\r\n'+L.map(r=>[r.folio,r.f,r.cli,r.con,r.met,r.m].map(q).join(',')).join('\r\n');
@@ -966,12 +987,69 @@ function cajaImprimir(){
   const efe=sum(L.filter(r=>r.met==='Efectivo')),tra=sum(L.filter(r=>r.met!=='Efectivo'));
   const w=window.open('','_blank');if(!w){toast('Permite ventanas emergentes para imprimir');return;}
   w.document.write(`<html><head><meta charset="utf-8"><title>Cierre de caja</title><style>body{font-family:Arial,sans-serif;font-size:12px;margin:24px;color:#111}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border-bottom:1px solid #ccc;padding:5px 6px;text-align:left}th{border-bottom:2px solid #111}.r{text-align:right}.tot{margin-top:14px;font-size:13px}.firma{margin-top:50px;display:flex;gap:60px}.firma div{border-top:1px solid #111;padding-top:4px;width:200px;text-align:center}</style></head><body><h1>Despacho Contable Herrera — Cierre de caja</h1><div>Periodo: ${fFechaMx(d)} al ${fFechaMx(h)} · Emitido ${new Date().toLocaleString('es-MX')}</div><div class="tot"><b>Efectivo:</b> ${fmt(efe)} &nbsp; <b>Transferencia:</b> ${fmt(tra)} &nbsp; <b>TOTAL:</b> ${fmt(efe+tra)} &nbsp; (${L.length} cobros)</div><table><thead><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>Concepto</th><th>Método</th><th class="r">Monto</th></tr></thead><tbody>${L.slice().reverse().map(r=>`<tr><td>${r.folio}</td><td>${r.f}</td><td>${esc(r.cli)}</td><td>${esc(r.con)}</td><td>${esc(r.met)}</td><td class="r">${fmt(r.m)}</td></tr>`).join('')}</tbody></table><div class="firma"><div>Entrega</div><div>Recibe</div></div><script>window.onload=()=>window.print()<\/script></body></html>`);w.document.close();}
+// ===== PERMISOS =====
+function rolAct(){return(typeof sesionActual!=='undefined'&&sesionActual&&sesionActual.rol)||'consulta';}
+function puede(acc){const r=rolAct();if(r==='admin')return true;if(r==='empleado')return acc!=='borrar'&&acc!=='verbitacora';return acc==='ver';}
+function exige(acc){if(puede(acc))return true;toast(rolAct()==='consulta'?'⛔ Tu usuario es de solo consulta':'⛔ No tienes permiso para esto');return false;}
+function fmtFolioPend(p){return p&&p.folio?fmtFolio(p):'';}
+function ventanaDesde(ini){if(!ini)return 0;const act=ymAct();let n=0,k=ini,g=0;while(k<=act&&g++<240){n++;k=ymNext(k);}return n;}
+// ===== BITACORA =====
+let bitacora=[];try{bitacora=JSON.parse(localStorage.getItem('dch_bit')||'[]');}catch(e){bitacora=[];}
+function logAccion(accion,detalle){
+  const r={id:genId(),fecha:new Date().toISOString(),usuario:(typeof sesionActual!=='undefined'&&sesionActual&&sesionActual.nombre)||'—',accion,detalle:String(detalle||'').slice(0,300)};
+  bitacora.unshift(r);if(bitacora.length>1500)bitacora.length=1500;
+  try{localStorage.setItem('dch_bit',JSON.stringify(bitacora));}catch(e){}
+  if(localStorage.getItem('dch_bit_col')==='1')sbBgSync(async()=>{await sb.upsert('bitacora',r);});
+}
+async function sincronizarBitacora(){
+  if(localStorage.getItem('dch_bit_col')!=='1')return;
+  const rem=await sb.get('bitacora','order=fecha.desc&limit=600');const ids=new Set(rem.map(x=>x.id));
+  const nuevos=bitacora.filter(x=>!ids.has(x.id)).slice(0,300);
+  if(nuevos.length)await sb.upsert('bitacora',nuevos.map(x=>({id:x.id,fecha:x.fecha,usuario:x.usuario,accion:x.accion,detalle:x.detalle})));
+  const loc=new Set(bitacora.map(x=>x.id));
+  bitacora=bitacora.concat(rem.filter(x=>!loc.has(x.id)).map(x=>({id:x.id,fecha:x.fecha,usuario:x.usuario,accion:x.accion,detalle:x.detalle||''}))).sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))).slice(0,1500);
+  try{localStorage.setItem('dch_bit',JSON.stringify(bitacora));}catch(e){}
+}
+function renderBitacora(){
+  const U=document.getElementById('bi-user'),A=document.getElementById('bi-acc');
+  const us=[...new Set(bitacora.map(x=>x.usuario))].sort(),ac=[...new Set(bitacora.map(x=>x.accion))].sort();
+  const uv=U.value,av=A.value;
+  U.innerHTML='<option value="">Todos los usuarios</option>'+us.map(x=>`<option>${x}</option>`).join('');A.innerHTML='<option value="">Todas las acciones</option>'+ac.map(x=>`<option>${x}</option>`).join('');U.value=uv;A.value=av;
+  const q=normNombre(document.getElementById('bi-q').value||''),esc=t=>String(t).replace(/</g,'&lt;');
+  const L=bitacora.filter(x=>(!U.value||x.usuario===U.value)&&(!A.value||x.accion===A.value)&&(!q||normNombre(x.accion+' '+x.detalle+' '+x.usuario).includes(q))).slice(0,400);
+  document.getElementById('bi-body').innerHTML=L.length?L.map(x=>{const d=new Date(x.fecha);const mal=/cancel|elimin/i.test(x.accion);return `<tr><td style="white-space:nowrap">${d.toLocaleDateString('es-MX')} ${d.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})}</td><td>${esc(x.usuario)}</td><td><span class="badge" style="background:${mal?'#fee2e2':'#e0f2fe'};color:${mal?'#dc2626':'#0369a1'}">${esc(x.accion)}</span></td><td>${esc(x.detalle)}</td></tr>`;}).join(''):'<tr><td colspan="4" style="padding:22px;text-align:center;color:#94a3b8">Sin movimientos registrados</td></tr>';
+}
+// ===== CANCELAR COBROS =====
+let cancelCtx=null;
+function _abrirCancel(info){document.getElementById('cancel-info').innerHTML=info;document.getElementById('cancel-motivo').value='';openModal('modal-cancel');}
+function _permisoCancel(fecha){if(puede('borrar'))return true;if(rolAct()==='empleado'&&String(fecha).slice(0,10)===hoyLocal())return true;toast(rolAct()==='consulta'?'⛔ Tu usuario es de solo consulta':'⛔ Solo el administrador puede cancelar cobros de días anteriores');return false;}
+function pedirCancelarPago(cid,pid){const c=clientes.find(x=>x.id===cid),p=c&&(c.pagos||[]).find(x=>x.id===pid);if(!p)return;
+  if(!_permisoCancel(p.fechaPago||p.fecha))return;cancelCtx={t:'pago',cid,pid};
+  _abrirCancel(`<b>${String(c.nombre).replace(/</g,'&lt;')}</b><br>${String(p.descripcion||p.tipo||'Pago').replace(/</g,'&lt;')} · <b>${fmt(p.monto)}</b> · ${String(p.fechaPago||p.fecha||'').slice(0,10)} ${p.folio?'· '+fmtFolio(p):''}`);}
+function pedirCancelarExtra(id){const x=extras.find(e=>e.id===id);if(!x)return;
+  if(!_permisoCancel(x.fecha))return;cancelCtx={t:'extra',id};
+  _abrirCancel(`<b>${String(x.nombre).replace(/</g,'&lt;')}</b><br>${String(x.tipo||'Servicio').replace(/</g,'&lt;')} · <b>${fmt(x.monto)}</b> · ${String(x.fecha||'').slice(0,10)} ${x.folio?'· '+fmtFolio(x):''}`);}
+async function confirmarCancelacion(){
+  const mot=document.getElementById('cancel-motivo').value.trim();if(mot.length<3){toast('Escribe el motivo de la cancelación');return;}
+  const k=cancelCtx;if(!k)return;
+  if(k.t==='pago'){const c=clientes.find(x=>x.id===k.cid),p=c&&(c.pagos||[]).find(x=>x.id===k.pid);if(!p)return;
+    if(!_permisoCancel(p.fechaPago||p.fecha))return;
+    const ini=inicioHon(c),eraHon=!!(p.periodos&&p.periodos.length);
+    c.pagos=c.pagos.filter(x=>x.id!==k.pid);if(eraHon&&ini)c.mesesAdeudo=ventanaDesde(ini);
+    saveData();logAccion('Cobro cancelado',c.nombre+' · '+(p.descripcion||p.tipo)+' · '+fmt(p.monto)+' · '+(p.folio?fmtFolio(p)+' · ':'')+'Motivo: '+mot);
+    sbBgSync(async()=>{await sb.delete('pagos','id',k.pid);await sbUpsertCliente(c);});
+  }else{const x=extras.find(e=>e.id===k.id);if(!x)return;if(!_permisoCancel(x.fecha))return;
+    extras=extras.filter(e=>e.id!==k.id);saveExtrasData();logAccion('Servicio extra cancelado',x.nombre+' · '+(x.tipo||'')+' · '+fmt(x.monto)+' · '+(x.folio?fmtFolio(x)+' · ':'')+'Motivo: '+mot);
+    sbBgSync(async()=>{await sbDeleteExtra(k.id);});}
+  cancelCtx=null;closeModal('modal-cancel');toast('Cobro cancelado ✓');showSync('Cancelado ✓',true);
+  try{renderDashboard();renderClientes();renderCobranza();renderExtras();}catch(e){}refrescarPaginaActiva();if(currentDetailId&&document.getElementById('modal-detalle').classList.contains('open'))openDetalle(currentDetailId);
+}
 function showPage(name,el){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   document.getElementById('page-'+name).classList.add('active');
   if(el)el.classList.add('active');
-  const titles={dashboard:'Resumen General',clientes:'Lista de Clientes',cobranza:'Control de Cobranza',extras:'Servicios Extra',financiero:'7. Panel financiero',honorarios:'Honorarios mensuales',facturas:'Facturas por emitir',caja:'Reporte de caja'};
+  const titles={dashboard:'Resumen General',clientes:'Lista de Clientes',cobranza:'Control de Cobranza',extras:'Servicios Extra',financiero:'7. Panel financiero',honorarios:'Honorarios mensuales',facturas:'Facturas por emitir',caja:'Reporte de caja',bitacora:'Bitácora'};
   document.getElementById('pageTitle').textContent=titles[name]||name;
   if(name==='clientes')renderClientes();
   if(name==='cobranza')renderCobranza();
@@ -981,6 +1059,7 @@ function showPage(name,el){
   if(name==='honorarios')renderHonorarios();
   if(name==='facturas')renderFacturas();
   if(name==='caja')renderCaja();
+  if(name==='bitacora'){if(!puede('verbitacora')){toast('⛔ Solo el administrador ve la bitácora');showPage('dashboard',null);return;}renderBitacora();}
 }
 function getStatusBadge(m){
   if(m===0)return'<span class="badge badge-green"><span class="badge-dot"></span>Al corriente</span>';
@@ -1129,7 +1208,7 @@ function openDetalle(id){
           pagos.map(p=>{
             const isS=p.tipo&&p.tipo!=='Honorarios mensuales';
             const badge=isS?p.tipo:(p.meses?`${p.meses} mes${p.meses!==1?'es':''}`:'Honorarios');
-            return`<div class="history-item"><div style="flex:1"><div class="history-month">${p.descripcion||'Pago'}</div><div class="history-date">${p.fecha?new Date(p.fecha+'T12:00:00').toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'}):'—'}</div></div><div style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:3px;"><div style="font-weight:700;color:${p.estado==='pendiente'?'var(--yellow)':'var(--green)'}">${fmt(p.monto)}</div><span class="badge ${isS?'badge-blue':'badge-green'}" style="font-size:10px">${badge}</span>${p.estado==='pendiente'?'<span style="font-size:10px;color:var(--yellow);font-weight:600">⚠ Pendiente</span>':''}</div></div>`;
+            return`<div class="history-item"><div style="flex:1"><div class="history-month">${p.descripcion||'Pago'}</div><div class="history-date">${p.fecha?new Date(p.fecha+'T12:00:00').toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'}):'—'}</div></div><div style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:3px;"><div style="font-weight:700;color:${p.estado==='pendiente'?'var(--yellow)':'var(--green)'}">${fmt(p.monto)}</div><span class="badge ${isS?'badge-blue':'badge-green'}" style="font-size:10px">${badge}</span>${p.estado==='pendiente'?'<span style="font-size:10px;color:var(--yellow);font-weight:600">⚠ Pendiente</span>':''}<a href="javascript:void 0" onclick="pedirCancelarPago('${c.id}','${p.id}')" style="font-size:10px;color:#dc2626;text-decoration:none">✕ Cancelar</a></div></div>`;
           }).join('')}
       </div>
     </div>`;
@@ -1154,7 +1233,7 @@ async function ejecutarDeleteCliente(){
     return;
   }
   if(!currentDetailId){toast('Error: no hay cliente seleccionado');return;}
-  const id=currentDetailId;
+  const id=currentDetailId;logAccion('Cliente eliminado',(clientes.find(c=>c.id===id)||{}).nombre);
   clientes=clientes.filter(c=>c.id!==id);
   saveData();
   document.getElementById('delete-confirm-bar').style.display='none';
@@ -1188,7 +1267,7 @@ function renderHistorialEdit(c){
   if(!pagos.length){list.innerHTML='<div style="text-align:center;padding:14px;color:var(--text-muted);font-size:13px">Sin pagos registrados</div>';return;}
   list.innerHTML=pagos.map(p=>`<div class="history-item"><div><div class="history-month">${p.descripcion||'Pago'}</div><div class="history-date">${p.fecha?new Date(p.fecha+'T12:00:00').toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'}):'—'}</div></div><div style="font-weight:700;color:var(--green)">${fmt(p.monto)}</div></div>`).join('');
 }
-async function saveCliente(){
+async function saveCliente(){if(!exige('editar'))return;
   const nombre=document.getElementById('f-nombre').value.trim();
   const honorarios=parseFloat(document.getElementById('f-honorarios').value);
   if(!nombre){toast('El nombre es obligatorio');return;}if(!honorarios||honorarios<=0){toast('Los honorarios deben ser mayor a 0');return;}
@@ -1197,7 +1276,7 @@ async function saveCliente(){
   if(editingId){const idx=clientes.findIndex(c=>c.id===editingId);if(idx>-1){clientes[idx]={...clientes[idx],...campos};cliente=clientes[idx];}toast('Cliente actualizado ✓');}
   else{cliente={id:genId(),...campos,pagos:[],fechaRegistro:new Date().toISOString()};clientes.push(cliente);toast('Cliente agregado ✓');}
   saveData();showSync('Guardado ✓',true);
-  sbBgSync(async()=>{await sbUpsertCliente(cliente);});
+  sbBgSync(async()=>{await sbUpsertCliente(cliente);});logAccion(editingId?'Cliente editado':'Cliente nuevo',cliente.nombre+' · honorarios '+fmt(cliente.honorarios));
   closeModal('modal-cliente');renderDashboard();renderClientes();renderCobranza();
 }
 function pagoHonorariosDesdeEditar(){if(!editingId){toast('Guarda el cliente primero');return;}const id=editingId;closeModal('modal-cliente');openPago(id);}
@@ -1207,14 +1286,14 @@ function openAddPagoExtra(){
   document.getElementById('pe-monto').value='';document.getElementById('pe-fecha').value=new Date().toISOString().slice(0,10);
   openModal('modal-pago-extra');
 }
-async function confirmarPagoExtra(){
+async function confirmarPagoExtra(){if(!exige('cobrar'))return;
   const c=clientes.find(x=>x.id===editingId);if(!c)return;
   const monto=parseFloat(document.getElementById('pe-monto').value);
   if(!monto||monto<=0){toast('El monto debe ser mayor a 0');return;}
   const tipo=document.getElementById('pe-tipo').value;const desc=document.getElementById('pe-descripcion').value.trim();
   const fecha=document.getElementById('pe-fecha').value||new Date().toISOString().slice(0,10);
   if(!c.pagos)c.pagos=[];const p={id:genId(),fecha,monto,descripcion:desc||tipo,tipo,estado:'pagado',metodo:document.getElementById('pe-metodo').value||'Efectivo'};
-  c.pagos.push(p);saveData();closeModal('modal-pago-extra');toast(`Pago de ${fmt(monto)} añadido ✓`);
+  c.pagos.push(p);saveData();closeModal('modal-pago-extra');toast(`Pago de ${fmt(monto)} añadido ✓`);logAccion('Pago añadido',c.nombre+' · '+tipo+' · '+fmt(monto));
   renderHistorialEdit(c);
   sbBgSync(async()=>{await sbUpsertPago(p,c.id);});
   renderDashboard();renderClientes();renderCobranza();
@@ -1238,7 +1317,7 @@ async function guardarServicioCliente(){
   closeModal('modal-servicio-cliente');toast(`Servicio "${tipo}" añadido ✓`);
   openDetalle(currentDetailId);renderDashboard();renderClientes();renderCobranza();
 }
-function openPago(id){
+function openPago(id){if(!exige('cobrar'))return;
   const c=clientes.find(x=>x.id===id);if(!c)return;document.getElementById('f-metodo').value='Efectivo';currentDetailId=id;pagoClienteActual=c;
   const meses=getMesesAdeudo(c);
   document.getElementById('pago-cliente-info').innerHTML=`<strong>${c.nombre}</strong> · Honorarios: <strong>${fmt(c.honorarios)}/mes</strong> ${meses>0?`· <span style="color:var(--red);font-weight:700">${meses} mes${meses!==1?'es':''} adeudados</span>`:'<span style="color:var(--green);font-weight:600"> ✓ Al corriente</span>'}${meses>0?`<div style="margin-top:6px;font-size:12px;color:#dc2626">Debe: ${mesesPendientes(c).map(periodoLabel).join(', ')}</div>`:''}${(()=>{const o=(c.pagos||[]).filter(p=>p.estado==='pendiente');return o.length?`<div style="margin-top:6px;font-size:12px;color:#b45309">Otros trámites pendientes: ${o.length} (${fmt(o.reduce((a,p)=>a+(+p.monto||0),0))}) — pestaña «Factura / Servicio»</div>`:'';})()}`;
@@ -1278,7 +1357,7 @@ function seleccionarPendiente(pagoId){
   if(selectedPendienteId===pagoId){selectedPendienteId=null;}
   else{selectedPendienteId=pagoId;document.getElementById('pend-'+pagoId).classList.add('selected');}
 }
-async function confirmarPago(){
+async function confirmarPago(){if(!exige('cobrar'))return;
   const c=clientes.find(x=>x.id===currentDetailId);if(!c)return;
   const fecha=document.getElementById('f-fecha-pago').value||new Date().toISOString().slice(0,10);
   let nuevoPago=null;const metodoSel=document.getElementById('f-metodo').value||'Efectivo';
@@ -1288,15 +1367,15 @@ async function confirmarPago(){
     const mesesAct=getMesesAdeudo(c);const monto=mesesPago*c.honorarios;const pendSet=new Set(mesesPendientes(c));const baja=per.filter(k=>pendSet.has(k)).length;
     if(!c.pagos)c.pagos=[];
     nuevoPago={id:genId(),fecha,meses:mesesPago,monto,tipo:'Honorarios mensuales',descripcion:`Honorarios ${per.map(periodoLabel).join(', ')}`,estado:'pagado',periodos:per,metodo:metodoSel};
-    c.pagos.push(nuevoPago);c.mesesAdeudo=mesesPendientes(c).length;
+    const iniAntes=inicioHon(c);c.pagos.push(nuevoPago);c.mesesAdeudo=ventanaDesde(iniAntes);
     saveData();closeModal('modal-pago');toast(`Honorarios ${fmt(monto)} registrados ✓`);
-    showSync('Pago registrado ✓',true);
+    showSync('Pago registrado ✓',true);logAccion('Cobro honorarios',c.nombre+' · '+per.map(periodoLabel).join(', ')+' · '+fmt(monto)+' · '+metodoSel+' · '+fmtFolioPend(nuevoPago));
     sbBgSync(async()=>{await Promise.all([sbUpsertCliente(c),sbUpsertPago(nuevoPago,c.id)]);});
   }else{
     if(selectedPendienteId){
       const pago=(c.pagos||[]).find(p=>p.id===selectedPendienteId);
       if(pago){pago.estado='pagado';pago.fechaPago=fecha;pago.metodo=metodoSel;nuevoPago=pago;saveData();closeModal('modal-pago');
-      showSync('Cobrado ✓',true);toast(`✅ ${fmt(pago.monto)} cobrado — ${c.nombre}`);
+      showSync('Cobrado ✓',true);toast(`✅ ${fmt(pago.monto)} cobrado — ${c.nombre}`);logAccion('Cobro de servicio pendiente',c.nombre+' · '+(pago.descripcion||pago.tipo)+' · '+fmt(pago.monto)+' · '+metodoSel);
       sbBgSync(async()=>{await sbUpsertPago(pago,c.id);});}
     }else{
       const monto=parseFloat(document.getElementById('ps-monto').value);
@@ -1305,7 +1384,7 @@ async function confirmarPago(){
       const fechaS=document.getElementById('ps-fecha').value||fecha;
       if(!c.pagos)c.pagos=[];
       nuevoPago={id:genId(),fecha:fechaS,monto,tipo,descripcion:desc||tipo,estado:'pagado',metodo:metodoSel};
-      c.pagos.push(nuevoPago);saveData();closeModal('modal-pago');toast(`${tipo}: ${fmt(monto)} registrado ✓`);
+      c.pagos.push(nuevoPago);saveData();closeModal('modal-pago');toast(`${tipo}: ${fmt(monto)} registrado ✓`);logAccion('Cobro de servicio',c.nombre+' · '+tipo+' · '+fmt(monto)+' · '+metodoSel);
       sbBgSync(async()=>{await sbUpsertPago(nuevoPago,c.id);});
     }
   }
@@ -1327,26 +1406,26 @@ function openEditExtra(id){
   document.getElementById('ex-fecha').value=ex.fecha||'';document.getElementById('ex-estado').value=ex.estado||'pagado';document.getElementById('ex-metodo').value=ex.metodo||'Efectivo';
   openModal('modal-extra');
 }
-async function saveExtra(){
+async function saveExtra(){if(!exige('editar'))return;
   const nombre=document.getElementById('ex-nombre').value.trim();const monto=parseFloat(document.getElementById('ex-monto').value);
   if(!nombre){toast('El nombre es obligatorio');return;}if(!monto||monto<=0){toast('El monto debe ser mayor a 0');return;}
   const data={nombre,telefono:document.getElementById('ex-telefono').value.trim(),email:document.getElementById('ex-email').value.trim(),tipo:document.getElementById('ex-tipo').value,monto,descripcion:document.getElementById('ex-descripcion').value.trim(),fecha:document.getElementById('ex-fecha').value||new Date().toISOString().slice(0,10),estado:document.getElementById('ex-estado').value||'pagado',metodo:document.getElementById('ex-metodo').value};
   let extra;
   if(editingExtraId){const idx=extras.findIndex(x=>x.id===editingExtraId);if(idx>-1){extras[idx]={...extras[idx],...data};extra=extras[idx];}toast('Servicio actualizado ✓');}
   else{extra={id:genId(),...data};extras.push(extra);toast('Servicio registrado ✓');}
-  saveExtrasData();showSync('Guardado ✓',true);
+  saveExtrasData();showSync('Guardado ✓',true);logAccion(editingExtraId?'Servicio extra editado':'Servicio extra nuevo',nombre+' · '+data.tipo+' · '+fmt(monto)+' · '+data.estado);
   sbBgSync(async()=>{await sbUpsertExtra(extra);});
   closeModal('modal-extra');renderExtras();
   if(extra.estado!=='pendiente'&&!editingExtraId)mostrarReciboExtra(extra.id);
 }
-async function deleteExtra(id){
+async function deleteExtra(id){pedirCancelarExtra(id);return;
   if(!confirm('¿Eliminar este registro?'))return;extras=extras.filter(x=>x.id!==id);saveExtrasData();showSync('Eliminando...');
   showSync('Eliminado ✓',true);
   sbBgSync(async()=>{await sbDeleteExtra(id);});renderExtras();toast('Registro eliminado');
 }
 async function marcarExtraPagado(id){pedirMetodo(m=>marcarExtraConMetodo(id,m));}
-async function marcarExtraConMetodo(id,metodo){
-  const x=extras.find(e=>e.id===id);if(!x)return;x.estado='pagado';x.metodo=metodo;saveExtrasData();showSync('Cobrado ✓',true);
+async function marcarExtraConMetodo(id,metodo){if(!exige('cobrar'))return;
+  const x=extras.find(e=>e.id===id);if(!x)return;x.estado='pagado';x.metodo=metodo;saveExtrasData();showSync('Cobrado ✓',true);logAccion('Servicio extra cobrado',x.nombre+' · '+fmt(x.monto)+' · '+metodo);
   sbBgSync(async()=>{await sbUpsertExtra(x);});renderExtras();toast('Servicio marcado como pagado ✓');mostrarReciboExtra(id);
 }
 function setExtraFilter(f,el){extraFilterStatus=f;document.querySelectorAll('#page-extras .ftab').forEach(t=>t.classList.remove('active'));el.classList.add('active');renderExtras();}
@@ -1366,7 +1445,7 @@ function renderExtras(){
   tb.innerHTML=list.map(x=>{
     const pend=x.estado==='pendiente';
     const badge=pend?'<span class="badge badge-yellow"><span class="badge-dot"></span>Pendiente</span>':'<span class="badge badge-green"><span class="badge-dot"></span>Pagado</span>';
-    return`<tr style="${pend?'background:#fffbeb;':''}"><td class="td-name">${x.nombre}</td><td><div class="td-contact">${x.telefono||'—'}</div><div class="td-contact">${x.email||'—'}</div></td><td><span class="extra-type-pill">${x.tipo}</span></td><td class="td-contact">${x.descripcion||'—'}</td><td class="td-contact">${x.fecha?new Date(x.fecha+'T12:00:00').toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'}):'—'}</td><td class="td-amount" style="color:${pend?'var(--yellow)':'var(--green)'}">${fmt(x.monto)}</td><td>${badge}</td><td style="display:flex;gap:5px;flex-wrap:wrap;">${pend?`<button class="btn btn-success btn-sm" onclick="marcarExtraPagado('${x.id}')">Cobrar</button>`:''}${pend?'':`<button class="btn btn-outline btn-sm" style="color:#7c3aed;border-color:#7c3aed" onclick="mostrarReciboExtra('${x.id}')">📄 Recibo</button>`}<button class="btn btn-outline btn-sm" onclick="openEditExtra('${x.id}')">Editar</button><button class="btn btn-danger btn-sm" onclick="deleteExtra('${x.id}')">Eliminar</button></td></tr>`;
+    return`<tr style="${pend?'background:#fffbeb;':''}"><td class="td-name">${x.nombre}</td><td><div class="td-contact">${x.telefono||'—'}</div><div class="td-contact">${x.email||'—'}</div></td><td><span class="extra-type-pill">${x.tipo}</span></td><td class="td-contact">${x.descripcion||'—'}</td><td class="td-contact">${x.fecha?new Date(x.fecha+'T12:00:00').toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'}):'—'}</td><td class="td-amount" style="color:${pend?'var(--yellow)':'var(--green)'}">${fmt(x.monto)}</td><td>${badge}</td><td style="display:flex;gap:5px;flex-wrap:wrap;">${pend?`<button class="btn btn-success btn-sm" onclick="marcarExtraPagado('${x.id}')">Cobrar</button>`:''}${pend?'':`<button class="btn btn-outline btn-sm" style="color:#7c3aed;border-color:#7c3aed" onclick="mostrarReciboExtra('${x.id}')">📄 Recibo</button>`}<button class="btn btn-outline btn-sm" onclick="openEditExtra('${x.id}')">Editar</button><button class="btn btn-danger btn-sm" onclick="deleteExtra('${x.id}')">Cancelar</button></td></tr>`;
   }).join('');
 }
 let reciboClienteId=null;
@@ -1583,16 +1662,17 @@ async function sendChat(){const input=document.getElementById('chat-input');cons
 const USUARIOS=[{usuario:'nazario',clave:'DCHERRERA202652',nombre:'Nazario',rol:'admin'},{usuario:'carmen',clave:'DCHERRERA122026',nombre:'Carmen',rol:'empleado'},{usuario:'emmanuel',clave:'DCHERRERA122058',nombre:'Emmanuel',rol:'empleado'}];
 const SESSION_KEY='dch_session',TIMEOUT_MS=30*60*1000,WARNING_MS=25*60*1000;
 let sesionActual=null,sessionTimer=null,warningTimer=null,countdownInt=null;
-function doLogin(){const u=document.getElementById('login-user').value.trim().toLowerCase();const p=document.getElementById('login-pass').value;const found=USUARIOS.find(x=>x.usuario===u&&x.clave===p);if(!found){const err=document.getElementById('login-error');err.style.display='block';document.getElementById('login-pass').value='';setTimeout(()=>err.style.display='none',3000);return;}sesionActual={...found,inicio:Date.now()};localStorage.setItem(SESSION_KEY,JSON.stringify(sesionActual));mostrarApp();}
+function doLogin(){const u=document.getElementById('login-user').value.trim().toLowerCase();const p=document.getElementById('login-pass').value;const found=USUARIOS.find(x=>x.usuario===u&&x.clave===p);if(!found){const err=document.getElementById('login-error');err.style.display='block';document.getElementById('login-pass').value='';setTimeout(()=>err.style.display='none',3000);return;}sesionActual={...found,inicio:Date.now()};try{logAccion('Inicio de sesión','');}catch(e){}localStorage.setItem(SESSION_KEY,JSON.stringify(sesionActual));mostrarApp();}
 function mostrarApp(){
   document.getElementById('login-screen').classList.add('hidden');
   document.getElementById('sb-nombre').textContent=sesionActual.nombre;
   document.getElementById('sb-avatar').textContent=sesionActual.nombre[0].toUpperCase();
-  document.getElementById('sb-role-badge').innerHTML=`<span class="role-badge ${sesionActual.rol==='admin'?'role-admin':'role-empleado'}">${sesionActual.rol==='admin'?'★ Admin':'● Empleado'}</span>`;
+  document.getElementById('sb-role-badge').innerHTML=`<span class="role-badge ${sesionActual.rol==='admin'?'role-admin':'role-empleado'}">${{admin:'★ Admin',empleado:'● Empleado',consulta:'👁 Consulta'}[sesionActual.rol]||'● Empleado'}</span>`;
   // Admin class on body controls delete button via CSS
   if(sesionActual.rol==='admin'){document.body.classList.add('is-admin');}
   else{document.body.classList.remove('is-admin');}
   document.getElementById('topDate').dataset.rol=sesionActual.rol;
+  document.body.classList.toggle('rol-consulta',sesionActual.rol==='consulta');const nb=document.getElementById('nav-bitacora');if(nb)nb.style.display=sesionActual.rol==='admin'?'':'none';
   console.log('Sesion iniciada:',sesionActual.nombre,'rol:',sesionActual.rol);
   iniciarTimerSesion();
 }

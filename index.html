@@ -310,9 +310,13 @@ tbody tr:last-child td{border-bottom:none;}tbody tr:hover{background:#fafbff;}
       <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">Meses pendientes (total)</span><div class="kpi-ico ico-yellow">⏳</div></div><div class="kpi-val" id="ho-pend">$0</div><div class="kpi-sub" id="ho-pend-sub"></div></div>
     </div>
     <div class="card">
-      <div class="card-header"><div><div class="card-title">Honorarios mensuales por cliente</div><div class="card-sub" id="ho-nota"></div></div>
-        <div style="display:flex;gap:10px;align-items:center"><input class="form-input" id="ho-buscar" placeholder="Buscar cliente..." oninput="renderHonorarios()" style="width:180px"><span style="font-size:14px"><a href="javascript:void 0" onclick="hoAnio--;renderHonorarios()" style="text-decoration:none;font-size:18px">‹</a> <b id="ho-anio"></b> <a href="javascript:void 0" onclick="hoAnio++;renderHonorarios()" style="text-decoration:none;font-size:18px">›</a></span></div></div>
-      <div style="padding:6px 20px 0;font-size:12px;color:#6b7280">✅ pagado &nbsp; ⏳ pendiente (clic para cobrar) &nbsp; · sin movimiento (clic para registrar ese mes)</div>
+      <div class="card-header"><div><div class="card-title">Honorarios mensuales</div><div class="card-sub" id="ho-nota"></div></div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input class="form-input" id="ho-buscar" placeholder="Buscar cliente..." oninput="renderHonorarios()" style="width:170px">
+          <span id="ho-seg" style="display:inline-flex;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden"></span>
+          <span style="font-size:14px;white-space:nowrap"><a href="javascript:void 0" onclick="hoNav(-1)" style="text-decoration:none;font-size:18px">‹</a> <b id="ho-anio" style="display:inline-block;min-width:78px;text-align:center"></b> <a href="javascript:void 0" onclick="hoNav(1)" style="text-decoration:none;font-size:18px">›</a></span>
+          <button class="btn btn-primary btn-sm" onclick="openHon()">+ Cliente</button></div></div>
+      <div id="ho-filtros" style="padding:10px 20px 0;display:flex;gap:8px;flex-wrap:wrap"></div>
+      <div id="ho-leyenda" style="padding:8px 20px 0;font-size:12px;color:#64748b"></div>
       <div class="table-wrap"><table><thead><tr id="ho-head"></tr></thead><tbody id="ho-body"></tbody></table></div>
     </div>
   </div>
@@ -432,6 +436,17 @@ tbody tr:last-child td{border-bottom:none;}tbody tr:hover{background:#fafbff;}
     <div class="form-group"><label class="form-label">Método de pago</label><select class="form-select" id="pe-metodo"><option>Efectivo</option><option>Transferencia</option></select></div>
   </div>
   <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('modal-pago-extra')">Cancelar</button><button class="btn btn-success" onclick="confirmarPagoExtra()">Guardar pago</button></div>
+</div></div>
+
+<!-- MODAL HONORARIOS (agregar / editar mensualidad) -->
+<div class="modal-overlay" id="modal-hon"><div class="modal" style="max-width:420px">
+  <div class="modal-header"><div class="modal-title" id="hon-title">Agregar cliente a honorarios</div><div class="modal-close" onclick="closeModal('modal-hon')">✕</div></div>
+  <div class="modal-body">
+    <div class="form-group" style="margin-bottom:12px"><label class="form-label">Cliente</label><input class="form-input" id="hon-cliente" list="hon-lista" placeholder="Escribe para buscar..." autocomplete="off"><datalist id="hon-lista"></datalist></div>
+    <div class="form-group"><label class="form-label">Mensualidad ($)</label><input class="form-input" id="hon-monto" type="number" min="0" placeholder="1000"></div>
+    <div style="font-size:12px;color:#64748b;margin-top:10px">Los meses se cuentan desde el primer mes pagado (o desde este mes si es nuevo).</div>
+  </div>
+  <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('modal-hon')">Cancelar</button><button class="btn btn-success" onclick="guardarHon()">Guardar</button></div>
 </div></div>
 
 <!-- MODAL SERVICIO ADICIONAL -->
@@ -674,7 +689,9 @@ function ymNext(k){let[y,m]=k.split('-').map(Number);m++;if(m>12){m=1;y++;}retur
 function ymPrev(k){let[y,m]=k.split('-').map(Number);m--;if(m<1){m=12;y--;}return y+'-'+String(m).padStart(2,'0');}
 function periodoLabel(k){const[y,m]=String(k).split('-');return MESES_C[(+m)-1]+' '+y;}
 function mesesCubiertos(c){const s=new Map();(c.pagos||[]).forEach(p=>{if(p.estado!=='pendiente'&&p.periodos)p.periodos.forEach(k=>s.set(k,p));});return s;}
-function mesesPendientes(c){const cub=mesesCubiertos(c),n=getMesesAdeudo(c),out=[];let k=ymAct(),g=0;while(out.length<n&&g++<120){if(!cub.has(k))out.push(k);k=ymPrev(k);}return out.reverse();}
+function inicioHon(c){const cub=[...mesesCubiertos(c).keys()].sort(),n=c.mesesAdeudo||0;let a=cub[0]||null,b=null;if(n>0){b=ymAct();for(let i=1;i<n;i++)b=ymPrev(b);}if(a&&b)return a<b?a:b;return a||b;}
+function mesesPendientes(c){const cub=mesesCubiertos(c),ini=inicioHon(c),act=ymAct(),out=[];if(!ini)return out;let k=ini,g=0;while(k<=act&&g++<240){if(!cub.has(k))out.push(k);k=ymNext(k);}return out;}
+function rangoMeses(l){if(!l.length)return'';const g=[];let a=l[0],b=l[0];for(let i=1;i<l.length;i++){if(l[i]===ymNext(b))b=l[i];else{g.push([a,b]);a=b=l[i];}}g.push([a,b]);return g.map(([x,y])=>x===y?periodoLabel(x):periodoLabel(x).slice(0,3)+(x.slice(0,4)===y.slice(0,4)?'':' '+x.slice(0,4))+'–'+periodoLabel(y)).join(', ');}
 function sugerirMeses(c,n){const cub=mesesCubiertos(c),out=mesesPendientes(c).slice(0,n);let k=ymAct(),g=0;while(out.length<n&&g++<120){k=ymNext(k);if(!cub.has(k)&&!out.includes(k))out.push(k);}return out.sort();}
 let pagoPerSel=new Set(),pagoAnio=new Date().getFullYear();
 function renderChipsMeses(){
@@ -682,7 +699,7 @@ function renderChipsMeses(){
   const cub=mesesCubiertos(c),pend=new Set(mesesPendientes(c));
   el.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><label class="form-label" style="margin:0">Mes(es) que cubre este pago</label><span style="font-size:13px"><a href="javascript:void 0" onclick="pagoAnio--;renderChipsMeses()" style="text-decoration:none">‹</a> <b>${pagoAnio}</b> <a href="javascript:void 0" onclick="pagoAnio++;renderChipsMeses()" style="text-decoration:none">›</a></span></div><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px">`+MESES_C.map((n,i)=>{const k=pagoAnio+'-'+String(i+1).padStart(2,'0');const pg=cub.get(k),sel=pagoPerSel.has(k);
     const st=pg?'background:#f1f5f9;color:#94a3b8;cursor:not-allowed':sel?'background:#16a34a;color:#fff;border:1px solid #16a34a':pend.has(k)?'background:#fef2f2;color:#dc2626;border:1px solid #fca5a5':'background:#fff;color:#334155;border:1px solid #e2e8f0';
-    return `<div onclick="${pg?'':`togglePerMes('${k}')`}" title="${pg?'Ya pagado':pend.has(k)?'Pendiente':''}" style="${st};border-radius:6px;padding:6px 0;text-align:center;font-size:12px;cursor:${pg?'not-allowed':'pointer'}">${n}${pg?' ✓':''}</div>`;}).join('')+'</div>';
+    return `<div onclick="${pg?'':`togglePerMes('${k}')`}" title="${pg?'Ya pagado':pend.has(k)?'Pendiente':''}" style="${st};border-radius:6px;padding:6px 0;text-align:center;font-size:12px;cursor:${pg?'not-allowed':'pointer'}">${n}${pg?' ✓':''}</div>`;}).join('')+'</div><div style="display:flex;gap:12px;align-items:center;margin-top:8px;font-size:11px;color:#64748b;flex-wrap:wrap"><span><span style="color:#16a34a">■</span> eliges pagar</span><span><span style="color:#dc2626">■</span> pendiente</span><span><span style="color:#94a3b8">■</span> ya pagado</span>'+(pend.size?'<a href="javascript:void 0" onclick="selTodosPend()" style="margin-left:auto;color:#2563eb;font-weight:600;text-decoration:none">Marcar todos los pendientes</a>':'')+'</div>';
 }
 function togglePerMes(k){if(pagoPerSel.has(k))pagoPerSel.delete(k);else pagoPerSel.add(k);document.getElementById('f-meses-pago').value=Math.max(1,pagoPerSel.size);actualizarTotalMes();renderChipsMeses();}
 function cambiarNumMeses(){const c=pagoClienteActual;if(c){const n=Math.max(1,parseInt(document.getElementById('f-meses-pago').value)||1);pagoPerSel=new Set(sugerirMeses(c,n));const f=[...pagoPerSel].sort()[0];if(f)pagoAnio=+f.slice(0,4);}actualizarTotalMes();renderChipsMeses();}
@@ -769,7 +786,7 @@ function cargarCarteraLocal(){
 }
 function genId(){return crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
 function fmt(n){return'$'+Number(n).toLocaleString('es-MX');}
-function getMesesAdeudo(c){return c.mesesAdeudo||0;}
+function getMesesAdeudo(c){if(!(+c.honorarios>0)&&!(c.pagos||[]).some(p=>p.periodos&&p.periodos.length))return c.mesesAdeudo||0;return mesesPendientes(c).length;}
 function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2800);}
 function openModal(id){document.getElementById(id).classList.add('open');}
 function closeModal(id){document.getElementById(id).classList.remove('open');if(id==='modal-detalle')document.getElementById('delete-confirm-bar').style.display='none';}
@@ -827,29 +844,65 @@ function marcarFacturada(cid,pid){
   const c=clientes.find(x=>x.id===cid);if(!c)return;const p=(c.pagos||[]).find(x=>x.id===pid);if(!p)return;
   p.facturado=true;saveData();sbBgSync(async()=>{await sbUpsertPago(p,c.id);});renderFacturas();toast('Factura marcada como emitida ✓');
 }
-let hoAnio=new Date().getFullYear();
+let hoAnio=new Date().getFullYear(),hoVista='mes',hoYM=ymAct(),hoFiltro='todos',honEditId=null;
+function hoNav(d){if(hoVista==='mes'){hoYM=d>0?ymNext(hoYM):ymPrev(hoYM);hoAnio=+hoYM.slice(0,4);}else hoAnio+=d;renderHonorarios();}
+function hoSet(k,v){if(k==='vista')hoVista=v;else hoFiltro=v;renderHonorarios();}
+function openHon(id){honEditId=id||null;const c=id?clientes.find(x=>x.id===id):null;
+  document.getElementById('hon-title').textContent=c?'Editar mensualidad':'Agregar cliente a honorarios';
+  const ci=document.getElementById('hon-cliente');ci.value=c?c.nombre:'';ci.disabled=!!c;document.getElementById('hon-monto').value=c?(c.honorarios||''):'';
+  document.getElementById('hon-lista').innerHTML=clientes.filter(x=>!(+x.honorarios>0)).map(x=>'<option value="'+String(x.nombre).replace(/"/g,'&quot;')+'">').join('');
+  openModal('modal-hon');}
+async function guardarHon(){
+  const monto=parseFloat(document.getElementById('hon-monto').value);if(!(monto>0)){toast('Escribe la mensualidad');return;}
+  let c=honEditId?clientes.find(x=>x.id===honEditId):null;
+  if(!c){const n=normNombre(document.getElementById('hon-cliente').value);c=clientes.find(x=>normNombre(x.nombre)===n);if(!c){toast('Elige un cliente de la lista');return;}}
+  c.honorarios=monto;if(!c.mesesAdeudo&&!(c.pagos||[]).some(p=>p.periodos&&p.periodos.length))c.mesesAdeudo=1;
+  saveData();closeModal('modal-hon');toast('Mensualidad de '+c.nombre+' guardada ✓');showSync('Guardado ✓',true);
+  sbBgSync(async()=>{await sbUpsertCliente(c);});renderHonorarios();try{renderDashboard();renderClientes();renderCobranza();}catch(e){}}
 function renderHonorarios(){
   try{asignarFolios();}catch(e){}
   const act=ymAct(),q=normNombre((document.getElementById('ho-buscar')||{}).value||'');
-  const base=clientes.filter(c=>(+c.honorarios||0)>0);
-  const sinHon=clientes.length-base.length;
+  const base=clientes.filter(c=>(+c.honorarios||0)>0);const sinHon=clientes.length-base.length;
   let esperado=0,pagado=0,nPag=0,pendTot=0,nPend=0;
-  const filas=base.map(c=>{const cub=mesesCubiertos(c),pend=mesesPendientes(c);const pset=new Set(pend);
+  let filas=base.map(c=>{const cub=mesesCubiertos(c),pend=mesesPendientes(c);
     esperado+=+c.honorarios;if(cub.has(act)){pagado+=+c.honorarios;nPag++;}
-    pendTot+=pend.length*(+c.honorarios);if(pend.length)nPend++;return{c,cub,pset,pend};}).filter(x=>!q||normNombre(x.c.nombre).includes(q)).sort((a,b)=>b.pend.length-a.pend.length||String(a.c.nombre).localeCompare(String(b.c.nombre)));
+    pendTot+=pend.length*(+c.honorarios);if(pend.length)nPend++;return{c,cub,pset:new Set(pend),pend};});
+  const nDeben=filas.filter(x=>x.pend.length).length,nCorr=filas.length-nDeben;
+  filas=filas.filter(x=>(!q||normNombre(x.c.nombre).includes(q))&&(hoFiltro==='todos'||(hoFiltro==='deben'?x.pend.length>0:x.pend.length===0))).sort((a,b)=>b.pend.length-a.pend.length||String(a.c.nombre).localeCompare(String(b.c.nombre)));
   const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
   set('ho-esperado',fmt(esperado));set('ho-esperado-sub',base.length+' clientes con honorarios');
   set('ho-pagado',fmt(pagado));set('ho-pagado-sub',nPag+' de '+base.length+' ya pagaron '+periodoLabel(act));
   set('ho-pend',fmt(pendTot));set('ho-pend-sub',nPend+' clientes con meses pendientes');
-  set('ho-anio',hoAnio);
-  set('ho-nota',sinHon?sinHon+' clientes sin honorarios definidos no aparecen (defínelos en Clientes → editar)':'');
-  document.getElementById('ho-head').innerHTML='<th>Cliente</th><th>Mensualidad</th>'+MESES_C.map(m=>'<th style="text-align:center">'+m+'</th>').join('')+'<th style="text-align:right">Pendiente</th>';
-  document.getElementById('ho-body').innerHTML=filas.length?filas.map(({c,cub,pset,pend})=>{
-    const celdas=MESES_C.map((m,i)=>{const k=hoAnio+'-'+String(i+1).padStart(2,'0');const p=cub.get(k);
-      if(p)return `<td style="text-align:center;background:#f0fdf4;cursor:pointer" onclick="mostrarReciboAuto('${c.id}','${p.id}')" title="Clic para ver/imprimir el recibo · Pagado ${String(p.fechaPago||p.fecha||'').slice(0,10)} · ${fmtFolio(p)}">✅</td>`;
-      if(pset.has(k))return `<td style="text-align:center;background:#fef2f2;cursor:pointer" title="Pendiente — clic para cobrar" onclick="openPagoMes('${c.id}','${k}')">⏳</td>`;
-      return `<td style="text-align:center;color:#cbd5e1;cursor:pointer" title="Registrar pago de ${periodoLabel(k)}" onclick="openPagoMes('${c.id}','${k}')">·</td>`;}).join('');
-    return `<tr><td class="td-name">${String(c.nombre).replace(/</g,'&lt;')}</td><td>${fmt(c.honorarios)}</td>${celdas}<td style="text-align:right;font-weight:700;color:${pend.length?'#dc2626':'#16a34a'}">${pend.length?fmt(pend.length*c.honorarios)+' ('+pend.length+')':'Al corriente'}</td></tr>`;}).join(''):'<tr><td colspan="15" style="padding:24px;text-align:center;color:#94a3b8">Aún no hay clientes con honorarios definidos. Edita un cliente y captura su honorario mensual.</td></tr>';
+  set('ho-anio',hoVista==='mes'?periodoLabel(hoYM):hoAnio);
+  set('ho-nota',sinHon?sinHon+' clientes aún sin mensualidad — agrégalos con «+ Cliente»':'');
+  const segB=(v,t)=>`<a href="javascript:void 0" onclick="hoSet('vista','${v}')" style="padding:6px 14px;font-size:13px;text-decoration:none;${hoVista===v?'background:#2563eb;color:#fff':'color:#334155;background:#fff'}">${t}</a>`;
+  document.getElementById('ho-seg').innerHTML=segB('mes','Mes')+segB('anio','Año');
+  const chip=(v,t)=>`<a href="javascript:void 0" onclick="hoSet('filtro','${v}')" style="padding:4px 12px;border-radius:99px;font-size:12.5px;text-decoration:none;border:1px solid ${hoFiltro===v?'#2563eb':'#e2e8f0'};${hoFiltro===v?'background:#eff6ff;color:#2563eb;font-weight:600':'color:#475569'}">${t}</a>`;
+  document.getElementById('ho-filtros').innerHTML=chip('todos','Todos ('+base.length+')')+chip('deben','Con adeudo ('+nDeben+')')+chip('corriente','Al corriente ('+nCorr+')');
+  const esc=t=>String(t).replace(/</g,'&lt;');
+  const nameTd=c=>`<td class="td-name">${esc(c.nombre)}</td><td><a href="javascript:void 0" onclick="openHon('${c.id}')" title="Clic para cambiar la mensualidad" style="color:inherit;text-decoration:none;border-bottom:1px dashed #94a3b8">${fmt(c.honorarios)}</a></td>`;
+  if(hoVista==='mes'){
+    document.getElementById('ho-leyenda').innerHTML='Mes de <b>'+periodoLabel(hoYM)+'</b>. «Debe» suma todos los meses pendientes del cliente; «Otros trámites» son sus cobros de facturas y servicios.';
+    document.getElementById('ho-head').innerHTML='<th>Cliente</th><th>Mensualidad</th><th>'+MESES_C[+hoYM.slice(5)-1]+'</th><th>Debe</th><th>Otros trámites</th><th style="text-align:right">Acción</th>';
+    document.getElementById('ho-body').innerHTML=filas.length?filas.map(({c,cub,pset,pend})=>{
+      const p=cub.get(hoYM);
+      const est=p?`<span class="badge badge-green"><span class="badge-dot"></span>Pagado</span><div class="td-rfc">${fmtFolio(p)}</div>`:pset.has(hoYM)?'<span class="badge badge-red"><span class="badge-dot"></span>Debe</span>':'<span class="badge" style="background:#f1f5f9;color:#64748b">Sin cobro</span>';
+      const debe=pend.length?`<div style="font-weight:700;color:#dc2626">${fmt(pend.length*c.honorarios)}</div><div class="td-rfc">${rangoMeses(pend)} (${pend.length})</div>`:'<span style="color:#16a34a;font-weight:600">Al corriente</span>';
+      const otros=(c.pagos||[]).filter(x=>!(x.periodos&&x.periodos.length));
+      const oPag=otros.filter(x=>x.estado!=='pendiente'&&String(x.fechaPago||x.fecha||'').slice(0,7)===hoYM),oPen=otros.filter(x=>x.estado==='pendiente');
+      const ot=(oPag.length?`<div>✅ ${fmt(oPag.reduce((a,x)=>a+(+x.monto||0),0))} <span class="td-rfc">(${oPag.map(x=>esc(x.tipo||'Servicio')).join(', ')})</span></div>`:'')+(oPen.length?`<div style="color:#b45309">⏳ ${oPen.length} pendiente${oPen.length>1?'s':''} · ${fmt(oPen.reduce((a,x)=>a+(+x.monto||0),0))}</div>`:'')||'<span style="color:#cbd5e1">—</span>';
+      const acc=(pend.length?`<button class="btn btn-success btn-sm" onclick="openPago('${c.id}')">Cobrar</button>`:`<button class="btn btn-outline btn-sm" onclick="openPagoMes('${c.id}','${hoYM}')">${p?'Cobrar adelantado':'Cobrar este mes'}</button>`)+(p?` <button class="btn btn-outline btn-sm" title="Ver recibo" onclick="mostrarReciboAuto('${c.id}','${p.id}')">📄</button>`:'');
+      return `<tr>${nameTd(c)}<td>${est}</td><td>${debe}</td><td>${ot}</td><td style="text-align:right;white-space:nowrap">${acc}</td></tr>`;}).join(''):'<tr><td colspan="6" style="padding:24px;text-align:center;color:#94a3b8">Sin clientes que mostrar. Usa «+ Cliente» para agregar uno.</td></tr>';
+  }else{
+    document.getElementById('ho-leyenda').innerHTML='<span style="background:#dcfce7;padding:1px 8px;border-radius:4px">✓ pagado</span> &nbsp;<span style="background:#fee2e2;padding:1px 8px;border-radius:4px;color:#dc2626">debe</span> &nbsp;<span style="background:#f1f5f9;padding:1px 8px;border-radius:4px">&nbsp;&nbsp;</span> sin cobro · clic en una celda para cobrar o ver el recibo';
+    document.getElementById('ho-head').innerHTML='<th>Cliente</th><th>Mensualidad</th>'+MESES_C.map(m=>'<th style="text-align:center">'+m+'</th>').join('')+'<th style="text-align:right">Debe</th>';
+    document.getElementById('ho-body').innerHTML=filas.length?filas.map(({c,cub,pset,pend})=>{
+      const celdas=MESES_C.map((m,i)=>{const k=hoAnio+'-'+String(i+1).padStart(2,'0');const p=cub.get(k);
+        if(p)return `<td style="text-align:center;background:#dcfce7;color:#16a34a;font-weight:700;cursor:pointer" onclick="mostrarReciboAuto('${c.id}','${p.id}')" title="Pagado ${String(p.fechaPago||p.fecha||'').slice(0,10)} · ${fmtFolio(p)} — clic para ver el recibo">✓</td>`;
+        if(pset.has(k))return `<td style="text-align:center;background:#fee2e2;color:#dc2626;font-size:11px;font-weight:700;cursor:pointer" title="Debe ${periodoLabel(k)} — clic para cobrar" onclick="openPagoMes('${c.id}','${k}')">debe</td>`;
+        return `<td style="background:#f8fafc;cursor:pointer" title="Cobrar ${periodoLabel(k)}" onclick="openPagoMes('${c.id}','${k}')"></td>`;}).join('');
+      return `<tr>${nameTd(c)}${celdas}<td style="text-align:right;font-weight:700;color:${pend.length?'#dc2626':'#16a34a'}">${pend.length?fmt(pend.length*c.honorarios)+' ('+pend.length+')':'Al corriente'}</td></tr>`;}).join(''):'<tr><td colspan="15" style="padding:24px;text-align:center;color:#94a3b8">Sin clientes que mostrar.</td></tr>';
+  }
 }
 function showPage(name,el){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
@@ -1125,7 +1178,7 @@ async function guardarServicioCliente(){
 function openPago(id){
   const c=clientes.find(x=>x.id===id);if(!c)return;document.getElementById('f-metodo').value='Efectivo';currentDetailId=id;pagoClienteActual=c;
   const meses=getMesesAdeudo(c);
-  document.getElementById('pago-cliente-info').innerHTML=`<strong>${c.nombre}</strong> · Honorarios: <strong>${fmt(c.honorarios)}/mes</strong> ${meses>0?`· <span style="color:var(--red);font-weight:700">${meses} mes${meses!==1?'es':''} adeudados</span>`:'<span style="color:var(--green);font-weight:600"> ✓ Al corriente</span>'}`;
+  document.getElementById('pago-cliente-info').innerHTML=`<strong>${c.nombre}</strong> · Honorarios: <strong>${fmt(c.honorarios)}/mes</strong> ${meses>0?`· <span style="color:var(--red);font-weight:700">${meses} mes${meses!==1?'es':''} adeudados</span>`:'<span style="color:var(--green);font-weight:600"> ✓ Al corriente</span>'}${meses>0?`<div style="margin-top:6px;font-size:12px;color:#dc2626">Debe: ${mesesPendientes(c).map(periodoLabel).join(', ')}</div>`:''}${(()=>{const o=(c.pagos||[]).filter(p=>p.estado==='pendiente');return o.length?`<div style="margin-top:6px;font-size:12px;color:#b45309">Otros trámites pendientes: ${o.length} (${fmt(o.reduce((a,p)=>a+(+p.monto||0),0))}) — pestaña «Factura / Servicio»</div>`:'';})()}`;
   document.getElementById('f-meses-pago').value=meses||1;document.getElementById('f-fecha-pago').value=new Date().toISOString().slice(0,10);
   pagoPerSel=new Set(sugerirMeses(c,meses||1));{const f0=[...pagoPerSel].sort()[0];pagoAnio=f0?+f0.slice(0,4):new Date().getFullYear();}
   actualizarTotalMes();renderChipsMeses();
@@ -1140,9 +1193,15 @@ function openPago(id){
 }
 function actualizarTotalMes(){
   const c=pagoClienteActual||clientes.find(x=>x.id===currentDetailId);if(!c)return;
-  const n=parseInt(document.getElementById('f-meses-pago').value)||1;
-  document.getElementById('pago-mes-total').textContent=`Total a cobrar: ${fmt(n*c.honorarios)} (${n} mes${n!==1?'es':''} × ${fmt(c.honorarios)})`;
+  const per=[...pagoPerSel].sort(),n=per.length||(parseInt(document.getElementById('f-meses-pago').value)||1);
+  const pend=mesesPendientes(c),pset=new Set(pend),quedan=pend.filter(k=>!pagoPerSel.has(k));
+  const el=document.getElementById('pago-mes-total');
+  el.innerHTML=`<div>Total a cobrar: <b>${fmt(n*c.honorarios)}</b> (${n} mes${n!==1?'es':''} × ${fmt(c.honorarios)})</div>`+
+   `<div style="font-weight:500;margin-top:4px">✅ Está pagando: ${per.length?per.map(periodoLabel).join(', '):'—'}</div>`+
+   `<div style="font-weight:500;color:${quedan.length?'#dc2626':'#16a34a'}">${quedan.length?'⏳ Seguirían pendientes: '+quedan.map(periodoLabel).join(', '):'🎉 Con este pago queda al corriente'}</div>`+
+   (per.some(k=>!pset.has(k))?`<div style="font-weight:500;color:#64748b">➕ Incluye ${per.filter(k=>!pset.has(k)).length} mes(es) adelantado(s)</div>`:'');
 }
+function selTodosPend(){const c=pagoClienteActual;if(!c)return;const p=mesesPendientes(c);if(!p.length)return;pagoPerSel=new Set(p);pagoAnio=+p[0].slice(0,4);document.getElementById('f-meses-pago').value=p.length;actualizarTotalMes();renderChipsMeses();}
 function setPagoTab(tab){
   pagoTab=tab;selectedPendienteId=null;
   document.getElementById('pago-tab-mes').classList.toggle('active',tab==='mes');
@@ -1166,7 +1225,7 @@ async function confirmarPago(){
     const mesesAct=getMesesAdeudo(c);const monto=mesesPago*c.honorarios;const pendSet=new Set(mesesPendientes(c));const baja=per.filter(k=>pendSet.has(k)).length;
     if(!c.pagos)c.pagos=[];
     nuevoPago={id:genId(),fecha,meses:mesesPago,monto,tipo:'Honorarios mensuales',descripcion:`Honorarios ${per.map(periodoLabel).join(', ')}`,estado:'pagado',periodos:per,metodo:metodoSel};
-    c.pagos.push(nuevoPago);c.mesesAdeudo=Math.max(0,mesesAct-baja);
+    c.pagos.push(nuevoPago);c.mesesAdeudo=mesesPendientes(c).length;
     saveData();closeModal('modal-pago');toast(`Honorarios ${fmt(monto)} registrados ✓`);
     showSync('Pago registrado ✓',true);
     sbBgSync(async()=>{await Promise.all([sbUpsertCliente(c),sbUpsertPago(nuevoPago,c.id)]);});

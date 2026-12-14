@@ -186,9 +186,9 @@ tbody tr:last-child td{border-bottom:none;}tbody tr:hover{background:#fafbff;}
       <div class="login-title">Despacho Contable<br>"Herrera"</div>
       <div class="login-sub">Sistema de Gestión Interno</div>
     </div>
-    <div class="login-error" id="login-error">Usuario o contraseña incorrectos</div>
-    <div class="login-field"><label>Usuario</label><input type="text" id="login-user" placeholder="Ingresa tu usuario" onkeydown="if(event.key==='Enter')doLogin()"></div>
-    <div class="login-field"><label>Contraseña</label><input type="password" id="login-pass" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()"></div>
+    <div class="login-error" id="login-error">Correo o contraseña incorrectos</div>
+    <div class="login-field"><label>Correo</label><input type="email" id="login-user" autocomplete="username" placeholder="tucorreo@ejemplo.com" onkeydown="if(event.key==='Enter')doLogin()"></div>
+    <div class="login-field"><label>Contraseña</label><input type="password" id="login-pass" autocomplete="current-password" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()"></div>
     <button class="login-btn" onclick="doLogin()">Iniciar sesión</button>
     <div style="margin-top:16px;padding-top:14px;border-top:1px solid #252a38;font-size:11px;color:#4a5068;text-align:center;">🔒 Despacho Contable Herrera</div>
   </div>
@@ -331,7 +331,7 @@ tbody tr:last-child td{border-bottom:none;}tbody tr:hover{background:#fafbff;}
 
   <div id="page-bitacora" class="page">
     <div class="card"><div class="card-header"><div><div class="card-title">Bitácora de movimientos</div><div class="card-sub">Quién hizo qué y cuándo (solo administrador)</div></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="form-input" id="bi-q" placeholder="Buscar..." oninput="renderBitacora()" style="width:160px"><select class="form-select" id="bi-user" onchange="renderBitacora()"></select><select class="form-select" id="bi-acc" onchange="renderBitacora()"></select></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-outline btn-sm" onclick="descargarRespaldo()">⬇️ Descargar respaldo</button><input class="form-input" id="bi-q" placeholder="Buscar..." oninput="renderBitacora()" style="width:160px"><select class="form-select" id="bi-user" onchange="renderBitacora()"></select><select class="form-select" id="bi-acc" onchange="renderBitacora()"></select></div></div>
       <div class="table-wrap"><table><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr></thead><tbody id="bi-body"></tbody></table></div></div>
   </div>
 
@@ -999,13 +999,14 @@ function logAccion(accion,detalle){
   const r={id:genId(),fecha:new Date().toISOString(),usuario:(typeof sesionActual!=='undefined'&&sesionActual&&sesionActual.nombre)||'—',accion,detalle:String(detalle||'').slice(0,300)};
   bitacora.unshift(r);if(bitacora.length>1500)bitacora.length=1500;
   try{localStorage.setItem('dch_bit',JSON.stringify(bitacora));}catch(e){}
-  if(localStorage.getItem('dch_bit_col')==='1')sbBgSync(async()=>{await sb.upsert('bitacora',r);});
+  if(localStorage.getItem('dch_bit_col')==='1')sbBgSync(async()=>{await sb.insert('bitacora',r);});
 }
 async function sincronizarBitacora(){
-  if(localStorage.getItem('dch_bit_col')!=='1')return;
+  if(localStorage.getItem('dch_bit_col')!=='1'||!sesionActual||sesionActual.rol!=='admin')return;
   const rem=await sb.get('bitacora','order=fecha.desc&limit=600');const ids=new Set(rem.map(x=>x.id));
-  const nuevos=bitacora.filter(x=>!ids.has(x.id)).slice(0,300);
-  if(nuevos.length)await sb.upsert('bitacora',nuevos.map(x=>({id:x.id,fecha:x.fecha,usuario:x.usuario,accion:x.accion,detalle:x.detalle})));
+  const piso=rem.length>=600?String(rem[rem.length-1].fecha):'';
+  const nuevos=bitacora.filter(x=>!ids.has(x.id)&&(!piso||String(x.fecha)>piso)).slice(0,300);
+  if(nuevos.length)await sb.insert('bitacora',nuevos.map(x=>({id:x.id,fecha:x.fecha,usuario:x.usuario,accion:x.accion,detalle:x.detalle})));
   const loc=new Set(bitacora.map(x=>x.id));
   bitacora=bitacora.concat(rem.filter(x=>!loc.has(x.id)).map(x=>({id:x.id,fecha:x.fecha,usuario:x.usuario,accion:x.accion,detalle:x.detalle||''}))).sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))).slice(0,1500);
   try{localStorage.setItem('dch_bit',JSON.stringify(bitacora));}catch(e){}
@@ -1044,6 +1045,8 @@ async function confirmarCancelacion(){
   cancelCtx=null;closeModal('modal-cancel');toast('Cobro cancelado ✓');showSync('Cancelado ✓',true);
   try{renderDashboard();renderClientes();renderCobranza();renderExtras();}catch(e){}refrescarPaginaActiva();if(currentDetailId&&document.getElementById('modal-detalle').classList.contains('open'))openDetalle(currentDetailId);
 }
+function respaldoJSON(){return JSON.stringify({generado:new Date().toISOString(),por:(sesionActual&&sesionActual.nombre)||'',clientes,extras,bitacora},null,1);}
+function descargarRespaldo(){if(!exige('borrar'))return;try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([respaldoJSON()],{type:'application/json'}));a.download='respaldo_despacho_'+hoyLocal()+'.json';document.body.appendChild(a);a.click();a.remove();logAccion('Respaldo descargado',clientes.length+' clientes, '+extras.length+' servicios extra');toast('Respaldo descargado ✓');}catch(e){toast('No se pudo descargar el respaldo');}}
 function showPage(name,el){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
@@ -1659,10 +1662,37 @@ function botLocal(q){
 }
 async function sendChat(){const input=document.getElementById('chat-input');const text=input.value.trim();if(!text)return;input.value='';addUserMsg(text.replace(/[<>]/g,''));chatHistory.push({role:'user',content:text});addBotMsg('',true);let reply=null;try{const resp=await fetch('/.netlify/functions/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:buildContexto(),messages:chatHistory})});if(resp.ok){const data=await resp.json();reply=data.content?.[0]?.text||null;}}catch(e){}if(!reply){try{reply=botLocal(text);}catch(e){reply='Ocurrió un error al consultar los datos.';}}removeTyping();chatHistory.push({role:'assistant',content:reply});addBotMsg(reply);}
 
-const USUARIOS=[{usuario:'nazario',clave:'DCHERRERA202652',nombre:'Nazario',rol:'admin'},{usuario:'carmen',clave:'DCHERRERA122026',nombre:'Carmen',rol:'empleado'},{usuario:'emmanuel',clave:'DCHERRERA122058',nombre:'Emmanuel',rol:'empleado'}];
 const SESSION_KEY='dch_session',TIMEOUT_MS=30*60*1000,WARNING_MS=25*60*1000;
 let sesionActual=null,sessionTimer=null,warningTimer=null,countdownInt=null;
-function doLogin(){const u=document.getElementById('login-user').value.trim().toLowerCase();const p=document.getElementById('login-pass').value;const found=USUARIOS.find(x=>x.usuario===u&&x.clave===p);if(!found){const err=document.getElementById('login-error');err.style.display='block';document.getElementById('login-pass').value='';setTimeout(()=>err.style.display='none',3000);return;}sesionActual={...found,inicio:Date.now()};try{logAccion('Inicio de sesión','');}catch(e){}localStorage.setItem(SESSION_KEY,JSON.stringify(sesionActual));mostrarApp();}
+function authHeaders(tok){sb._h.Authorization='Bearer '+(tok||SB_KEY);}
+async function _authPost(path,body){return fetch(SB_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});}
+async function _perfil(tok,uid){const r=await fetch(SB_URL+'/rest/v1/perfiles?select=nombre,rol&id=eq.'+encodeURIComponent(uid),{headers:{apikey:SB_KEY,Authorization:'Bearer '+tok}});if(!r.ok)throw new Error('perfil '+r.status);const a=await r.json();return a[0]||null;}
+function _loginError(msg){const err=document.getElementById('login-error');err.textContent=msg;err.style.display='block';document.getElementById('login-pass').value='';setTimeout(()=>err.style.display='none',4000);}
+let _logueando=false;
+async function doLogin(){
+  if(_logueando)return;
+  const email=document.getElementById('login-user').value.trim().toLowerCase(),pass=document.getElementById('login-pass').value;
+  if(!email||!pass){_loginError('Escribe tu correo y contraseña');return;}
+  _logueando=true;
+  try{
+    let r;try{r=await _authPost('token?grant_type=password',{email,password:pass});}catch(e){_loginError('Sin conexión. Se necesita internet para iniciar sesión');return;}
+    if(!r.ok){_loginError('Correo o contraseña incorrectos');return;}
+    const t=await r.json();let per=null;
+    try{per=await _perfil(t.access_token,t.user&&t.user.id);}catch(e){_loginError('No se pudo leer tu perfil. Revisa tu conexión');return;}
+    if(!per||!per.rol){_loginError('Tu usuario no tiene rol asignado. Avisa al administrador');return;}
+    sesionActual={usuario:email,nombre:per.nombre||email,rol:per.rol,inicio:Date.now(),at:t.access_token,rt:t.refresh_token,exp:Date.now()+(+t.expires_in||3600)*1000};
+    authHeaders(sesionActual.at);localStorage.setItem(SESSION_KEY,JSON.stringify(sesionActual));
+    mostrarApp();try{logAccion('Inicio de sesión','');}catch(e){}
+    try{syncFromSupabase();}catch(e){}
+  }finally{_logueando=false;}
+}
+async function refrescarToken(){
+  if(!sesionActual||!sesionActual.rt)return;
+  const r=await _authPost('token?grant_type=refresh_token',{refresh_token:sesionActual.rt});if(!r.ok)throw new Error('refresh');
+  const t=await r.json();sesionActual.at=t.access_token;sesionActual.rt=t.refresh_token||sesionActual.rt;sesionActual.exp=Date.now()+(+t.expires_in||3600)*1000;
+  authHeaders(sesionActual.at);localStorage.setItem(SESSION_KEY,JSON.stringify(sesionActual));
+}
+setInterval(()=>{if(sesionActual&&sesionActual.exp&&sesionActual.exp-Date.now()<15*60*1000)refrescarToken().catch(()=>{});},5*60*1000);
 function mostrarApp(){
   document.getElementById('login-screen').classList.add('hidden');
   document.getElementById('sb-nombre').textContent=sesionActual.nombre;
@@ -1679,8 +1709,8 @@ function mostrarApp(){
 function iniciarTimerSesion(){clearTimeout(sessionTimer);clearTimeout(warningTimer);clearInterval(countdownInt);warningTimer=setTimeout(()=>{document.getElementById('session-warning').style.display='flex';let s=5*60;clearInterval(countdownInt);countdownInt=setInterval(()=>{s--;const el=document.getElementById('session-countdown');if(el)el.textContent=`${Math.floor(s/60)}:${(s%60).toString().padStart(2,'0')}`;if(s<=0){clearInterval(countdownInt);cerrarSesion();}},1000);},WARNING_MS);sessionTimer=setTimeout(()=>cerrarSesion(),TIMEOUT_MS);}
 function renovarSesion(){document.getElementById('session-warning').style.display='none';clearInterval(countdownInt);iniciarTimerSesion();}
 ['click','keydown','mousemove','touchstart'].forEach(evt=>{document.addEventListener(evt,()=>{if(sesionActual){clearTimeout(sessionTimer);clearTimeout(warningTimer);clearInterval(countdownInt);document.getElementById('session-warning').style.display='none';iniciarTimerSesion();}},{passive:true});});
-function cerrarSesion(){sesionActual=null;localStorage.removeItem(SESSION_KEY);document.body.classList.remove('is-admin');clearTimeout(sessionTimer);clearTimeout(warningTimer);clearInterval(countdownInt);document.getElementById('session-warning').style.display='none';document.getElementById('login-screen').classList.remove('hidden');document.getElementById('login-user').value='';document.getElementById('login-pass').value='';}
-function checkSession(){try{const s=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');if(s&&Date.now()-s.inicio<TIMEOUT_MS){sesionActual=s;return true;}}catch{}return false;}
+function cerrarSesion(){try{if(sesionActual&&sesionActual.at)fetch(SB_URL+'/auth/v1/logout',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+sesionActual.at}}).catch(()=>{});}catch(e){}authHeaders(null);sesionActual=null;localStorage.removeItem(SESSION_KEY);document.body.classList.remove('is-admin');clearTimeout(sessionTimer);clearTimeout(warningTimer);clearInterval(countdownInt);document.getElementById('session-warning').style.display='none';document.getElementById('login-screen').classList.remove('hidden');document.getElementById('login-user').value='';document.getElementById('login-pass').value='';}
+function checkSession(){try{const s=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');if(s&&s.at&&s.rt&&Date.now()-s.inicio<TIMEOUT_MS){sesionActual=s;authHeaders(s.at);return true;}}catch{}return false;}
 async function runDiag(){
   const el=document.getElementById('diag-results');
   if(!el)return;
@@ -1714,7 +1744,7 @@ async function openDiag(){openModal('modal-diag');await runDiag();}
 async function init(){
   const d=new Date();
   document.getElementById('topDate').textContent=d.toLocaleDateString('es-MX',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
-  if(checkSession())mostrarApp();
+  if(checkSession()){mostrarApp();if(sesionActual.exp&&sesionActual.exp<Date.now()+120000){try{await refrescarToken();}catch(e){cerrarSesion();}}}
   await loadData();
   renderDashboard();
   if(modoOffline){

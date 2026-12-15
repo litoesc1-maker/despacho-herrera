@@ -1313,13 +1313,13 @@ function cancelarDelete(){document.getElementById('delete-confirm-bar').style.di
 async function ejecutarDeleteCliente(){
   // Restore session if needed
   if(!sesionActual){try{const s=JSON.parse(localStorage.getItem('dch_session')||'null');if(s)sesionActual=s;}catch{}}
-  if(!sesionActual||sesionActual.rol!=='admin'){
-    toast('⛔ Solo el administrador puede eliminar clientes');
+  if(!sesionActual||!puede('borrarcliente')){
+    toast(rolAct()==='consulta'?'⛔ Tu usuario es de solo consulta':'⛔ No tienes permiso para eliminar clientes');
     document.getElementById('delete-confirm-bar').style.display='none';
     return;
   }
   if(!currentDetailId){toast('Error: no hay cliente seleccionado');return;}
-  const id=currentDetailId;logAccion('Cliente eliminado',(clientes.find(c=>c.id===id)||{}).nombre);
+  const id=currentDetailId;{const _c=clientes.find(c=>c.id===id)||{};logAccion('Cliente eliminado',(_c.nombre||'')+(_c.rfc?' · '+_c.rfc:'')+' · '+((_c.pagos||[]).length)+' pago(s) borrados');}
   clientes=clientes.filter(c=>c.id!==id);
   saveData();
   document.getElementById('delete-confirm-bar').style.display='none';
@@ -1857,16 +1857,9 @@ async function runDiag(){
     await sb.get('pagos','limit=1');
     add('SELECT pagos → OK',true);
   }catch(e){add('SELECT pagos → '+e.message,false);}
-  // Test INSERT + DELETE
-  try{
-    const data=await sb.insert('clientes',{nombre:'__DIAG__',honorarios:1,meses_adeudo:0});
-    const tid=data[0]?.id;
-    add('INSERT → OK (id: '+tid.slice(0,8)+')',true);
-    try{
-      await sb.delete('clientes','id',tid);
-      add('DELETE → OK',true);
-    }catch(e){add('DELETE → '+e.message+' (falta política RLS para DELETE)',false);}
-  }catch(e){add('INSERT → '+e.message,false);}
+  // Ya no se crean registros de prueba (dejaban un cliente '__DIAG__' cuando el usuario no podia borrarlo)
+  try{await sb.get('perfiles','select=rol&limit=1');add('Perfil de usuario → OK',true);}catch(e){add('Perfil de usuario → '+e.message,false);}
+  add('Solo lectura: esta prueba ya no crea ni borra datos');
   add('─── Fin del diagnóstico ───');
 }
 async function openDiag(){openModal('modal-diag');await runDiag();}

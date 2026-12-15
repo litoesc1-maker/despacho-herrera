@@ -10,10 +10,10 @@ exports.handler = async (event) => {
   if (!Array.isArray(b.messages)) return { statusCode: 400, headers: H, body: '{"error":"messages"}' };
   const contents = b.messages.slice(-20).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String(m.content || '').slice(0, 20000) }] }));
   try {
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite') + ':generateContent', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: String(b.system || '').slice(0, 300000) }] }, contents, generationConfig: { maxOutputTokens: 1000 } })
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: String(b.system || '').slice(0, 300000) }] }, contents, generationConfig: { maxOutputTokens: 2048 } })
     });
     const d = await r.json();
     if (!r.ok) return { statusCode: r.status, headers: H, body: JSON.stringify({ error: (d.error && d.error.message) || 'error de Gemini' }) };

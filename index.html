@@ -470,6 +470,18 @@ tbody tr:last-child td{border-bottom:none;}tbody tr:hover{background:#fafbff;}
   <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('modal-pago-extra')">Cancelar</button><button class="btn btn-success" onclick="confirmarPagoExtra()">Guardar pago</button></div>
 </div></div>
 
+<!-- MODAL ABONO (pago parcial) -->
+<div class="modal-overlay" id="modal-abono"><div class="modal" style="max-width:400px">
+  <div class="modal-header"><div class="modal-title">Registrar abono</div><div class="modal-close" onclick="closeModal('modal-abono')">✕</div></div>
+  <div class="modal-body">
+    <div id="abono-info" style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:11px 14px;font-size:13px;margin-bottom:12px"></div>
+    <div class="form-group" style="margin-bottom:12px"><label class="form-label">Monto que paga ahora ($)</label><input class="form-input" id="abono-monto" type="number" min="1" step="0.01"></div>
+    <div class="form-group"><label class="form-label">Método de pago</label><select class="form-select" id="abono-metodo"><option>Efectivo</option><option>Transferencia</option></select></div>
+    <div id="abono-resta" style="font-size:12.5px;margin-top:10px;font-weight:600"></div>
+  </div>
+  <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('modal-abono')">Cancelar</button><button class="btn btn-success" onclick="confirmarAbono()">Registrar y ver recibo</button></div>
+</div></div>
+
 <!-- MODAL CANCELAR COBRO -->
 <div class="modal-overlay" id="modal-cancel"><div class="modal" style="max-width:420px">
   <div class="modal-header"><div class="modal-title">Cancelar cobro</div><div class="modal-close" onclick="closeModal('modal-cancel')">✕</div></div>
@@ -732,7 +744,13 @@ function ymAct(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 function ymNext(k){let[y,m]=k.split('-').map(Number);m++;if(m>12){m=1;y++;}return y+'-'+String(m).padStart(2,'0');}
 function ymPrev(k){let[y,m]=k.split('-').map(Number);m--;if(m<1){m=12;y--;}return y+'-'+String(m).padStart(2,'0');}
 function periodoLabel(k){const[y,m]=String(k).split('-');return MESES_C[(+m)-1]+' '+y;}
-function mesesCubiertos(c){const s=new Map();(c.pagos||[]).forEach(p=>{if(p.estado!=='pendiente'&&p.periodos)p.periodos.forEach(k=>s.set(k,p));});return s;}
+function mesesCubiertos(c){const s=new Map();(c.pagos||[]).forEach(p=>{if(p.estado!=='pendiente'&&p.periodos)p.periodos.forEach(k=>s.set(k,p));});
+  const ab={};(c.pagos||[]).forEach(p=>{const m=/^Abono honorarios (\d{4}-\d{2})$/.exec(p.tipo||'');if(m&&p.estado!=='pendiente'){(ab[m[1]]=ab[m[1]]||[]).push(p);}});
+  Object.keys(ab).forEach(k=>{if(!s.has(k)&&ab[k].reduce((t,p)=>t+(+p.monto||0),0)>=(+c.honorarios||0)&&(+c.honorarios||0)>0)s.set(k,ab[k][ab[k].length-1]);});return s;}
+function abonosMes(c,k){return(c.pagos||[]).filter(p=>p.estado!=='pendiente'&&p.tipo==='Abono honorarios '+k);}
+function saldoMes(c,k){return Math.max(0,(+c.honorarios||0)-abonosMes(c,k).reduce((t,p)=>t+(+p.monto||0),0));}
+function deudaHon(c){return mesesPendientes(c).reduce((t,k)=>t+saldoMes(c,k),0);}
+function abonoMeta(p){const d=String(p.descripcion||p.tipo||'Servicio');const m=/^(.*) · abonado \$([\d,.]+) de \$([\d,.]+)$/.exec(d);const n=x=>parseFloat(String(x).replace(/,/g,''))||0;return m?{base:m[1],abonado:n(m[2]),total:n(m[3])}:{base:d,abonado:0,total:+p.monto||0};}
 function inicioHon(c){const cub=[...mesesCubiertos(c).keys()].sort(),n=c.mesesAdeudo||0;let a=cub[0]||null,b=null;if(n>0){b=ymAct();for(let i=1;i<n;i++)b=ymPrev(b);}if(a&&b)return a<b?a:b;return a||b;}
 function mesesPendientes(c){const cub=mesesCubiertos(c),ini=inicioHon(c),act=ymAct(),out=[];if(!ini)return out;let k=ini,g=0;while(k<=act&&g++<240){if(!cub.has(k))out.push(k);k=ymNext(k);}return out;}
 function rangoMeses(l){if(!l.length)return'';const g=[];let a=l[0],b=l[0];for(let i=1;i<l.length;i++){if(l[i]===ymNext(b))b=l[i];else{g.push([a,b]);a=b=l[i];}}g.push([a,b]);return g.map(([x,y])=>x===y?periodoLabel(x):periodoLabel(x).slice(0,3)+(x.slice(0,4)===y.slice(0,4)?'':' '+x.slice(0,4))+'–'+periodoLabel(y)).join(', ');}
@@ -845,7 +863,7 @@ function renderFinanciero(){
       if(p.estado==='pendiente'){porCobrar+=m;nPend++;}
       else ing.push({f:p.fechaPago||p.fecha||'',m,o:(p.tipo==='servicio'||p.tipo==='extra')?'Servicios a clientes':'Honorarios mensuales'});
     });
-    const ad=getMesesAdeudo(c)*(Number(c.honorarios)||0);
+    const ad=deudaHon(c);
     if(ad>0){porCobrar+=ad;nAdeudo++;}
   });
   (extras||[]).forEach(x=>{
@@ -871,7 +889,7 @@ function renderFinanciero(){
   recs.sort((a,b)=>(b.p.folio||0)-(a.p.folio||0));
   const fi=document.getElementById('pf-folio-info');if(fi)fi.textContent=recs.length+' recibos emitidos · último folio '+(recs.length?fmtFolio(recs[0].p):'—')+' · siguiente '+'REC-'+String((parseInt(localStorage.getItem('dch_folio_n')||'0')||0)+1).padStart(5,'0');
   const ft=document.getElementById('pf-folios');if(ft)ft.innerHTML=recs.length?recs.slice(0,25).map(x=>`<tr style="border-top:1px solid #f1f5f9;cursor:pointer" title="Clic para ver/imprimir el recibo" onclick="${x.ex?`mostrarReciboExtra('${x.p.id}')`:`mostrarReciboAuto('${x.c.id}','${x.p.id}')`}"><td style="padding:6px"><b>${fmtFolio(x.p)}</b></td><td>${String(x.p.fechaPago||x.p.fecha||'').slice(0,10)}</td><td>${String(x.c.nombre).replace(/</g,'&lt;')}</td><td>${String(x.p.descripcion||x.p.tipo||'Pago').replace(/</g,'&lt;')}</td><td style="text-align:right">${fmt(x.p.monto)}</td></tr>`).join(''):'<tr><td colspan="5" style="padding:10px;color:#94a3b8">Aún no hay recibos</td></tr>';
-  const deud=clientes.map(c=>({n:c.nombre,v:getMesesAdeudo(c)*(Number(c.honorarios)||0)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v).slice(0,8);
+  const deud=clientes.map(c=>({n:c.nombre,v:deudaHon(c)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v).slice(0,8);
   document.getElementById('pf-deudores').innerHTML=deud.length?deud.map(d=>`<div style="display:flex;justify-content:space-between;margin:7px 0;font-size:13px"><span>${String(d.n).replace(/</g,'&lt;')}</span><b style="color:#dc2626">${fmt(d.v)}</b></div>`).join(''):'<div style="color:#94a3b8;font-size:13px">Sin adeudos 🎉</div>';
 }
 function renderFacturas(){
@@ -910,7 +928,7 @@ function renderHonorarios(){
   let esperado=0,pagado=0,nPag=0,pendTot=0,nPend=0;
   let filas=base.map(c=>{const cub=mesesCubiertos(c),pend=mesesPendientes(c);
     esperado+=+c.honorarios;if(cub.has(act)){pagado+=+c.honorarios;nPag++;}
-    pendTot+=pend.length*(+c.honorarios);if(pend.length)nPend++;return{c,cub,pset:new Set(pend),pend};});
+    pendTot+=pend.reduce((t,k)=>t+saldoMes(c,k),0);if(pend.length)nPend++;return{c,cub,pset:new Set(pend),pend};});
   const nDeben=filas.filter(x=>x.pend.length).length,nCorr=filas.length-nDeben;
   filas=filas.filter(x=>(!q||normNombre(x.c.nombre).includes(q))&&(hoFiltro==='todos'||(hoFiltro==='deben'?x.pend.length>0:x.pend.length===0))).sort((a,b)=>b.pend.length-a.pend.length||String(a.c.nombre).localeCompare(String(b.c.nombre)));
   const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
@@ -930,12 +948,14 @@ function renderHonorarios(){
     document.getElementById('ho-head').innerHTML='<th>Cliente</th><th>Mensualidad</th><th>'+MESES_C[+hoYM.slice(5)-1]+'</th><th>Debe</th><th>Otros trámites</th><th style="text-align:right">Acción</th>';
     document.getElementById('ho-body').innerHTML=filas.length?filas.map(({c,cub,pset,pend})=>{
       const p=cub.get(hoYM);
-      const est=p?`<span class="badge badge-green"><span class="badge-dot"></span>Pagado</span><div class="td-rfc">${fmtFolio(p)}</div>`:pset.has(hoYM)?'<span class="badge badge-red"><span class="badge-dot"></span>Debe</span>':'<span class="badge" style="background:#f1f5f9;color:#64748b">Sin cobro</span>';
-      const debe=pend.length?`<div style="font-weight:700;color:#dc2626">${fmt(pend.length*c.honorarios)}</div><div class="td-rfc">${rangoMeses(pend)} (${pend.length})</div>`:'<span style="color:#16a34a;font-weight:600">Al corriente</span>';
+      const abm=abonosMes(c,hoYM),abSum=abm.reduce((t,x)=>t+(+x.monto||0),0);
+      const est=p?`<span class="badge badge-green"><span class="badge-dot"></span>Pagado</span><div class="td-rfc">${fmtFolio(p)}</div>`:abSum>0?`<span class="badge badge-yellow"><span class="badge-dot"></span>Parcial</span><div class="td-rfc">pagó ${fmt(abSum)} · falta ${fmt(saldoMes(c,hoYM))}</div>`:pset.has(hoYM)?'<span class="badge badge-red"><span class="badge-dot"></span>Debe</span>':'<span class="badge" style="background:#f1f5f9;color:#64748b">Sin cobro</span>';
+      const debe=pend.length?`<div style="font-weight:700;color:#dc2626">${fmt(pend.reduce((t,k)=>t+saldoMes(c,k),0))}</div><div class="td-rfc">${rangoMeses(pend)} (${pend.length})</div>`:'<span style="color:#16a34a;font-weight:600">Al corriente</span>';
       const otros=(c.pagos||[]).filter(x=>!(x.periodos&&x.periodos.length));
       const oPag=otros.filter(x=>x.estado!=='pendiente'&&String(x.fechaPago||x.fecha||'').slice(0,7)===hoYM),oPen=otros.filter(x=>x.estado==='pendiente');
       const ot=(oPag.length?`<div>✅ ${fmt(oPag.reduce((a,x)=>a+(+x.monto||0),0))} <span class="td-rfc">(${oPag.map(x=>esc(x.tipo||'Servicio')).join(', ')})</span></div>`:'')+(oPen.length?`<div style="color:#b45309">⏳ ${oPen.length} pendiente${oPen.length>1?'s':''} · ${fmt(oPen.reduce((a,x)=>a+(+x.monto||0),0))}</div>`:'')||'<span style="color:#cbd5e1">—</span>';
-      const acc=(pend.length?`<button class="btn btn-success btn-sm" onclick="openPago('${c.id}')">Cobrar</button>`:`<button class="btn btn-outline btn-sm" onclick="openPagoMes('${c.id}','${hoYM}')">${p?'Cobrar adelantado':'Cobrar este mes'}</button>`)+(p?` <button class="btn btn-outline btn-sm" title="Ver recibo" onclick="mostrarReciboAuto('${c.id}','${p.id}')">📄</button>`:'');
+      const kAb=pset.has(hoYM)||(!p&&abSum>0)?hoYM:(pend[0]||hoYM);
+      const acc=(pend.length?`<button class="btn btn-success btn-sm" onclick="openPago('${c.id}')">Cobrar</button> <button class="btn btn-outline btn-sm" title="Pago parcial a un mes" onclick="abrirAbonoMes('${c.id}','${kAb}')">Abonar</button>`:`<button class="btn btn-outline btn-sm" onclick="openPagoMes('${c.id}','${hoYM}')">${p?'Cobrar adelantado':'Cobrar este mes'}</button>`)+(p?` <button class="btn btn-outline btn-sm" title="Ver recibo" onclick="mostrarReciboAuto('${c.id}','${p.id}')">📄</button>`:'');
       return `<tr>${nameTd(c)}<td>${est}</td><td>${debe}</td><td>${ot}</td><td style="text-align:right;white-space:nowrap">${acc}</td></tr>`;}).join(''):'<tr><td colspan="6" style="padding:24px;text-align:center;color:#94a3b8">Sin clientes que mostrar. Usa «+ Cliente» para agregar uno.</td></tr>';
   }else{
     document.getElementById('ho-leyenda').innerHTML='<span style="background:#dcfce7;padding:1px 8px;border-radius:4px">✓ pagado</span> &nbsp;<span style="background:#fee2e2;padding:1px 8px;border-radius:4px;color:#dc2626">debe</span> &nbsp;<span style="background:#f1f5f9;padding:1px 8px;border-radius:4px">&nbsp;&nbsp;</span> sin cobro · clic en una celda para cobrar o ver el recibo';
@@ -945,7 +965,7 @@ function renderHonorarios(){
         if(p)return `<td style="text-align:center;background:#dcfce7;color:#16a34a;font-weight:700;cursor:pointer" onclick="mostrarReciboAuto('${c.id}','${p.id}')" title="Pagado ${String(p.fechaPago||p.fecha||'').slice(0,10)} · ${fmtFolio(p)} — clic para ver el recibo">✓</td>`;
         if(pset.has(k))return `<td style="text-align:center;background:#fee2e2;color:#dc2626;font-size:11px;font-weight:700;cursor:pointer" title="Debe ${periodoLabel(k)} — clic para cobrar" onclick="openPagoMes('${c.id}','${k}')">debe</td>`;
         return `<td style="background:#f8fafc;cursor:pointer" title="Cobrar ${periodoLabel(k)}" onclick="openPagoMes('${c.id}','${k}')"></td>`;}).join('');
-      return `<tr>${nameTd(c)}${celdas}<td style="text-align:right;font-weight:700;color:${pend.length?'#dc2626':'#16a34a'}">${pend.length?fmt(pend.length*c.honorarios)+' ('+pend.length+')':'Al corriente'}</td></tr>`;}).join(''):'<tr><td colspan="15" style="padding:24px;text-align:center;color:#94a3b8">Sin clientes que mostrar.</td></tr>';
+      return `<tr>${nameTd(c)}${celdas}<td style="text-align:right;font-weight:700;color:${pend.length?'#dc2626':'#16a34a'}">${pend.length?fmt(pend.reduce((t,k)=>t+saldoMes(c,k),0))+' ('+pend.length+')':'Al corriente'}</td></tr>`;}).join(''):'<tr><td colspan="15" style="padding:24px;text-align:center;color:#94a3b8">Sin clientes que mostrar.</td></tr>';
   }
 }
 function hoyLocal(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
@@ -959,8 +979,8 @@ function cajaDatos(){
   const d=document.getElementById('cj-desde').value,h=document.getElementById('cj-hasta').value,m=document.getElementById('cj-metodo').value,cc=document.getElementById('cj-concepto').value;
   const L=[];
   clientes.forEach(c=>(c.pagos||[]).forEach(p=>{if(p.estado==='pendiente')return;
-    const hon=!!(p.periodos&&p.periodos.length);
-    L.push({f:String(p.fechaPago||p.fecha||'').slice(0,10),cli:c.nombre,con:hon?'Honorarios '+p.periodos.map(periodoLabel).join(', '):(p.descripcion||p.tipo||'Servicio'),hon,met:p.metodo||'Efectivo',m:+p.monto||0,folio:fmtFolio(p),rec:`mostrarReciboAuto('${c.id}','${p.id}')`,can:`pedirCancelarPago('${c.id}','${p.id}')`});}));
+    const hon=!!(p.periodos&&p.periodos.length)||/^Abono honorarios/.test(p.tipo||'');
+    L.push({f:String(p.fechaPago||p.fecha||'').slice(0,10),cli:c.nombre,con:(p.periodos&&p.periodos.length)?'Honorarios '+p.periodos.map(periodoLabel).join(', '):(p.descripcion||p.tipo||'Servicio'),hon,met:p.metodo||'Efectivo',m:+p.monto||0,folio:fmtFolio(p),rec:`mostrarReciboAuto('${c.id}','${p.id}')`,can:`pedirCancelarPago('${c.id}','${p.id}')`});}));
   (extras||[]).forEach(x=>{if(x.estado==='pendiente')return;L.push({f:String(x.fecha||'').slice(0,10),cli:x.nombre,con:(x.tipo||'Servicio extra')+(x.descripcion?' · '+x.descripcion:''),hon:false,met:x.metodo||'Efectivo',m:+x.monto||0,folio:fmtFolio(x),rec:`mostrarReciboExtra('${x.id}')`,can:`pedirCancelarExtra('${x.id}')`});});
   return L.filter(r=>(!d||r.f>=d)&&(!h||r.f<=h)&&(!m||r.met===m)&&(!cc||(cc==='hon'?r.hon:!r.hon))).sort((a,b)=>b.f.localeCompare(a.f)||String(b.folio).localeCompare(String(a.folio)));
 }
@@ -1047,6 +1067,39 @@ async function confirmarCancelacion(){
 }
 function respaldoJSON(){return JSON.stringify({generado:new Date().toISOString(),por:(sesionActual&&sesionActual.nombre)||'',clientes,extras,bitacora},null,1);}
 function descargarRespaldo(){if(!exige('borrar'))return;try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([respaldoJSON()],{type:'application/json'}));a.download='respaldo_despacho_'+hoyLocal()+'.json';document.body.appendChild(a);a.click();a.remove();logAccion('Respaldo descargado',clientes.length+' clientes, '+extras.length+' servicios extra');toast('Respaldo descargado ✓');}catch(e){toast('No se pudo descargar el respaldo');}}
+// ===== ABONOS (pagos parciales) =====
+let abonoCtx=null;
+function _abonoResta(){const k=abonoCtx;if(!k)return;const m=parseFloat(document.getElementById('abono-monto').value)||0,e=document.getElementById('abono-resta');const r=k.saldo-m;e.style.color=r<0?'#dc2626':r===0?'#16a34a':'#b45309';e.textContent=r<0?'El abono supera el saldo':r===0?'Con este pago queda liquidado':'Quedará un saldo de '+fmt(r);}
+function _abrirAbono(info,saldo){document.getElementById('abono-info').innerHTML=info;const i=document.getElementById('abono-monto');i.value=saldo;i.max=saldo;i.oninput=_abonoResta;_abonoResta();openModal('modal-abono');}
+function abrirAbonoServ(cid,pid){if(!exige('cobrar'))return;const c=clientes.find(x=>x.id===cid),p=c&&(c.pagos||[]).find(x=>x.id===pid);if(!p)return;const m=abonoMeta(p);
+  abonoCtx={t:'serv',cid,pid,saldo:+p.monto};_abrirAbono(`<b>${String(c.nombre).replace(/</g,'&lt;')}</b><br>${String(m.base).replace(/</g,'&lt;')}<br>Total ${fmt(m.total||p.monto)}${m.abonado?' · ya abonó '+fmt(m.abonado):''} · <b>Saldo ${fmt(p.monto)}</b>`,+p.monto);}
+function abrirAbonoMes(cid,k){if(!exige('cobrar'))return;const c=clientes.find(x=>x.id===cid);if(!c)return;const saldo=saldoMes(c,k);if(!(saldo>0)){toast('Ese mes ya está pagado');return;}
+  abonoCtx={t:'mes',cid,k,saldo};_abrirAbono(`<b>${String(c.nombre).replace(/</g,'&lt;')}</b><br>Honorarios de ${periodoLabel(k)} · mensualidad ${fmt(c.honorarios)}<br><b>Saldo del mes: ${fmt(saldo)}</b>`,saldo);}
+async function confirmarAbono(){
+  if(!exige('cobrar'))return;const k=abonoCtx;if(!k)return;const c=clientes.find(x=>x.id===k.cid);if(!c)return;
+  const monto=Math.round((parseFloat(document.getElementById('abono-monto').value)||0)*100)/100,met=document.getElementById('abono-metodo').value||'Efectivo',hoy=hoyLocal();
+  if(!(monto>0)){toast('Escribe el monto del abono');return;}
+  if(monto>k.saldo){toast('El abono no puede ser mayor al saldo');return;}
+  let ab;
+  if(k.t==='serv'){const p=(c.pagos||[]).find(x=>x.id===k.pid);if(!p)return;
+    if(monto===+p.monto){closeModal('modal-abono');abonoCtx=null;return cobrarPendienteConMetodo(c.id,p.id,met);}
+    const m=abonoMeta(p),rest=Math.round((+p.monto-monto)*100)/100,tot=m.total||+p.monto;
+    ab={id:genId(),fecha:hoy,monto,tipo:'Abono',descripcion:`Abono a ${m.base} · saldo restante ${fmt(rest)}`,estado:'pagado',fechaPago:hoy,metodo:met};
+    p.monto=rest;p.descripcion=`${m.base} · abonado ${fmt(m.abonado+monto)} de ${fmt(tot)}`;
+    c.pagos.push(ab);saveData();
+    sbBgSync(async()=>{await Promise.all([sbUpsertPago(p,c.id),sbUpsertPago(ab,c.id)]);});
+    logAccion('Abono a servicio',c.nombre+' · '+m.base+' · '+fmt(monto)+' · saldo '+fmt(rest)+' · '+met);
+  }else{
+    const rest=Math.round((k.saldo-monto)*100)/100;
+    ab={id:genId(),fecha:hoy,monto,tipo:'Abono honorarios '+k.k,descripcion:`Abono honorarios ${periodoLabel(k.k)} · saldo restante ${fmt(rest)}`,estado:'pagado',fechaPago:hoy,metodo:met};
+    if(!c.pagos)c.pagos=[];c.pagos.push(ab);saveData();
+    sbBgSync(async()=>{await sbUpsertPago(ab,c.id);});
+    logAccion('Abono a honorarios',c.nombre+' · '+periodoLabel(k.k)+' · '+fmt(monto)+' · saldo '+fmt(rest)+' · '+met);
+  }
+  abonoCtx=null;closeModal('modal-abono');showSync('Abono registrado ✓',true);toast('✅ Abono de '+fmt(monto)+' registrado — '+c.nombre);
+  try{renderCobranza();renderDashboard();renderClientes();}catch(e){}refrescarPaginaActiva();
+  mostrarReciboAuto(c.id,ab.id);
+}
 function showPage(name,el){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
@@ -1075,7 +1128,7 @@ function renderDashboard(){
   const total=clientes.length;
   const corriente=clientes.filter(c=>getMesesAdeudo(c)===0).length;
   const conAdeudo=clientes.filter(c=>getMesesAdeudo(c)>0).length;
-  const pendiente=clientes.reduce((s,c)=>s+getMesesAdeudo(c)*c.honorarios,0);
+  const pendiente=clientes.reduce((s,c)=>s+deudaHon(c),0);
   document.getElementById('kpi-total').textContent=total;
   document.getElementById('kpi-corriente').textContent=corriente;
   document.getElementById('kpi-adeudo').textContent=conAdeudo;
@@ -1090,7 +1143,7 @@ function renderDashboard(){
   const deudores=clientes.filter(c=>getMesesAdeudo(c)>0).sort((a,b)=>getMesesAdeudo(b)-getMesesAdeudo(a)).slice(0,8);
   const tb=document.getElementById('dash-deudores');
   if(!deudores.length){tb.innerHTML='<tr><td colspan="6"><div class="empty-state"><div class="empty-state-icon">🎉</div><div class="empty-state-title">Sin adeudos</div></div></td></tr>';return;}
-  tb.innerHTML=deudores.map(c=>`<tr><td><div class="td-name">${c.nombre}</div><div class="td-rfc">${c.rfc||'—'}</div></td><td class="td-contact">${c.telefono||'—'}</td><td class="td-amount">${fmt(c.honorarios)}</td><td>${getStatusBadge(getMesesAdeudo(c))}</td><td class="td-amount" style="color:var(--red)">${fmt(getMesesAdeudo(c)*c.honorarios)}</td><td><button class="btn btn-success btn-sm" onclick="openPago('${c.id}')">Cobrar</button></td></tr>`).join('');
+  tb.innerHTML=deudores.map(c=>`<tr><td><div class="td-name">${c.nombre}</div><div class="td-rfc">${c.rfc||'—'}</div></td><td class="td-contact">${c.telefono||'—'}</td><td class="td-amount">${fmt(c.honorarios)}</td><td>${getStatusBadge(getMesesAdeudo(c))}</td><td class="td-amount" style="color:var(--red)">${fmt(deudaHon(c))}</td><td><button class="btn btn-success btn-sm" onclick="openPago('${c.id}')">Cobrar</button></td></tr>`).join('');
 }
 function renderClientes(){
   const q=(document.getElementById('search-clientes').value||'').toLowerCase();
@@ -1108,7 +1161,7 @@ function renderClientes(){
   tb.innerHTML=list.map(c=>{
     const meses=getMesesAdeudo(c);
     const pendCount=(c.pagos||[]).filter(p=>p.estado==='pendiente').length;
-    return`<tr><td><div class="td-name">${c.nombre}${c.requiereFactura?'<span style="background:#dbeafe;color:#1d4ed8;font-size:10px;font-weight:700;padding:2px 6px;border-radius:10px;margin-left:6px;">🧾 Factura</span>':''}${pendCount>0?`<span style="background:#fef3c7;color:#d97706;font-size:10px;font-weight:700;padding:2px 6px;border-radius:10px;margin-left:6px;">⚠ ${pendCount} pendiente${pendCount>1?'s':''}</span>`:''}</div><div class="td-rfc">${c.rfc||'—'}</div></td><td><div class="td-contact">${c.telefono||'—'}</div><div class="td-contact">${c.email||'—'}</div></td><td>${c.servicio||'—'}</td><td class="td-amount">${fmt(c.honorarios)}</td><td>${getStatusBadge(meses)}</td><td>${meses>0?`<span style="color:var(--red);font-weight:600">${fmt(meses*c.honorarios)}</span>`:'<span style="color:var(--green)">—</span>'}</td><td style="display:flex;gap:6px;"><button class="btn btn-outline btn-sm" onclick="openDetalle('${c.id}')">Ver</button>${meses>0?`<button class="btn btn-success btn-sm" onclick="openPago('${c.id}')">💰 Cobrar</button>`:''}</td></tr>`;
+    return`<tr><td><div class="td-name">${c.nombre}${c.requiereFactura?'<span style="background:#dbeafe;color:#1d4ed8;font-size:10px;font-weight:700;padding:2px 6px;border-radius:10px;margin-left:6px;">🧾 Factura</span>':''}${pendCount>0?`<span style="background:#fef3c7;color:#d97706;font-size:10px;font-weight:700;padding:2px 6px;border-radius:10px;margin-left:6px;">⚠ ${pendCount} pendiente${pendCount>1?'s':''}</span>`:''}</div><div class="td-rfc">${c.rfc||'—'}</div></td><td><div class="td-contact">${c.telefono||'—'}</div><div class="td-contact">${c.email||'—'}</div></td><td>${c.servicio||'—'}</td><td class="td-amount">${fmt(c.honorarios)}</td><td>${getStatusBadge(meses)}</td><td>${meses>0?`<span style="color:var(--red);font-weight:600">${fmt(deudaHon(c))}</span>`:'<span style="color:var(--green)">—</span>'}</td><td style="display:flex;gap:6px;"><button class="btn btn-outline btn-sm" onclick="openDetalle('${c.id}')">Ver</button>${meses>0?`<button class="btn btn-success btn-sm" onclick="openPago('${c.id}')">💰 Cobrar</button>`:''}</td></tr>`;
   }).join('');
 }
 function setFilter(f,el){filterStatus=f;document.querySelectorAll('#page-clientes .ftab').forEach(t=>t.classList.remove('active'));el.classList.add('active');renderClientes();}
@@ -1123,7 +1176,7 @@ function renderCobranza(){
     if(cobFilterStatus==='3')return meses>=3;
     return true;
   }).sort((a,b)=>getMesesAdeudo(b)-getMesesAdeudo(a));
-  const tot=list.reduce((s,c)=>s+getMesesAdeudo(c)*c.honorarios,0);
+  const tot=list.reduce((s,c)=>s+deudaHon(c),0);
   // Add pending services to total
   const totServ=clientes.flatMap(c=>(c.pagos||[]).filter(p=>p.estado==='pendiente')).reduce((s,p)=>s+p.monto,0);
   const numServ=clientes.flatMap(c=>(c.pagos||[]).filter(p=>p.estado==='pendiente')).length;
@@ -1135,7 +1188,7 @@ function renderCobranza(){
   if(!list.length){tb.innerHTML='<tr><td colspan="6"><div class="empty-state"><div class="empty-state-icon">🎉</div><div class="empty-state-title">Sin adeudos de honorarios</div></div></td></tr>';}
   else{tb.innerHTML=list.map(c=>{
     const meses=getMesesAdeudo(c);
-    return`<tr><td><div class="td-name">${c.nombre}</div><div class="td-rfc">${c.rfc||'—'}</div></td><td class="td-contact">${c.telefono||'—'}</td><td class="td-amount">${fmt(c.honorarios)}</td><td>${getStatusBadge(meses)}<div class="td-rfc">${mesesPendientes(c).map(periodoLabel).join(', ')}</div></td><td class="td-amount" style="color:var(--red)">${fmt(meses*c.honorarios)}</td><td style="display:flex;gap:6px;"><button class="btn btn-outline btn-sm" onclick="openDetalle('${c.id}')">Ver</button><button class="btn btn-success btn-sm" onclick="openPago('${c.id}')">💰 Cobrar</button>${c.telefono?`<button class="btn btn-sm" onclick="openWhatsApp('${c.id}')" style="background:#25d366;color:#fff;border:none;">💬</button>`:''}</td></tr>`;
+    return`<tr><td><div class="td-name">${c.nombre}</div><div class="td-rfc">${c.rfc||'—'}</div></td><td class="td-contact">${c.telefono||'—'}</td><td class="td-amount">${fmt(c.honorarios)}</td><td>${getStatusBadge(meses)}<div class="td-rfc">${mesesPendientes(c).map(periodoLabel).join(', ')}</div></td><td class="td-amount" style="color:var(--red)">${fmt(deudaHon(c))}</td><td style="display:flex;gap:6px;"><button class="btn btn-outline btn-sm" onclick="openDetalle('${c.id}')">Ver</button><button class="btn btn-success btn-sm" onclick="openPago('${c.id}')">💰 Cobrar</button>${c.telefono?`<button class="btn btn-sm" onclick="openWhatsApp('${c.id}')" style="background:#25d366;color:#fff;border:none;">💬</button>`:''}</td></tr>`;
   }).join('');}
   // Render pending services section
   renderPendientesServicios();
@@ -1163,6 +1216,7 @@ function renderPendientesServicios(){
       <td class="td-amount" style="color:var(--yellow)">${fmt(p.monto)}</td>
       <td style="display:flex;gap:6px;">
         <button class="btn btn-success btn-sm" onclick="cobrarPendienteDirecto('${c.id}','${p.id}')">✅ Cobrar ya</button>
+        <button class="btn btn-outline btn-sm" onclick="abrirAbonoServ('${c.id}','${p.id}')">Abonar</button>
         <button class="btn btn-outline btn-sm" onclick="openDetalle('${c.id}')">Ver ficha</button>
       </td>
     </tr>`).join('');
@@ -1202,7 +1256,7 @@ function openDetalle(id){
         <div class="detail-field"><label>Servicio</label><span>${c.servicio||'—'}</span></div>
         <div class="detail-field"><label>Honorarios</label><span style="color:var(--accent);font-weight:700">${fmt(c.honorarios)}/mes</span></div>
         <div class="detail-field"><label>Meses adeudados</label><span style="color:${meses>0?'var(--red)':'var(--green)'};font-weight:700">${meses} mes${meses!==1?'es':''}</span></div>
-        <div class="detail-field"><label>Total adeudo</label><span style="color:${meses>0?'var(--red)':'var(--green)'};font-weight:700">${meses>0?fmt(meses*c.honorarios):'Al corriente'}</span></div>
+        <div class="detail-field"><label>Total adeudo</label><span style="color:${meses>0?'var(--red)':'var(--green)'};font-weight:700">${meses>0?fmt(deudaHon(c)):'Al corriente'}</span></div>
       </div>
       ${c.notas?`<div style="background:var(--bg);border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:13px;color:var(--text-secondary)"><strong>Notas:</strong> ${c.notas}</div>`:''}
       <div class="detail-section-title">Historial de pagos y servicios</div>
@@ -1341,7 +1395,8 @@ function actualizarTotalMes(){
   const per=[...pagoPerSel].sort(),n=per.length||(parseInt(document.getElementById('f-meses-pago').value)||1);
   const pend=mesesPendientes(c),pset=new Set(pend),quedan=pend.filter(k=>!pagoPerSel.has(k));
   const el=document.getElementById('pago-mes-total');
-  el.innerHTML=`<div>Total a cobrar: <b>${fmt(n*c.honorarios)}</b> (${n} mes${n!==1?'es':''} × ${fmt(c.honorarios)})</div>`+
+  const tot=per.length?per.reduce((t,k)=>t+saldoMes(c,k),0):n*c.honorarios,abon=per.filter(k=>saldoMes(c,k)<c.honorarios);
+  el.innerHTML=`<div>Total a cobrar: <b>${fmt(tot)}</b> (${n} mes${n!==1?'es':''} × ${fmt(c.honorarios)})</div>`+(abon.length?`<div style="color:#b45309;font-weight:500">Ya tiene abonos en ${abon.map(periodoLabel).join(', ')}: solo se cobra el saldo</div>`:'')+
    `<div style="font-weight:500;margin-top:4px">✅ Está pagando: ${per.length?per.map(periodoLabel).join(', '):'—'}</div>`+
    `<div style="font-weight:500;color:${quedan.length?'#dc2626':'#16a34a'}">${quedan.length?'⏳ Seguirían pendientes: '+quedan.map(periodoLabel).join(', '):'🎉 Con este pago queda al corriente'}</div>`+
    (per.some(k=>!pset.has(k))?`<div style="font-weight:500;color:#64748b">➕ Incluye ${per.filter(k=>!pset.has(k)).length} mes(es) adelantado(s)</div>`:'');
@@ -1367,7 +1422,7 @@ async function confirmarPago(){if(!exige('cobrar'))return;
   if(pagoTab==='mes'){
     const nIn=parseInt(document.getElementById('f-meses-pago').value)||1;if(nIn!==pagoPerSel.size&&nIn!==Math.max(1,pagoPerSel.size))pagoPerSel=new Set(sugerirMeses(c,nIn));
     let per=[...pagoPerSel].sort();if(!per.length)per=sugerirMeses(c,nIn);const mesesPago=per.length;
-    const mesesAct=getMesesAdeudo(c);const monto=mesesPago*c.honorarios;const pendSet=new Set(mesesPendientes(c));const baja=per.filter(k=>pendSet.has(k)).length;
+    const mesesAct=getMesesAdeudo(c);const monto=per.reduce((t,k)=>t+saldoMes(c,k),0);const pendSet=new Set(mesesPendientes(c));const baja=per.filter(k=>pendSet.has(k)).length;
     if(!c.pagos)c.pagos=[];
     nuevoPago={id:genId(),fecha,meses:mesesPago,monto,tipo:'Honorarios mensuales',descripcion:`Honorarios ${per.map(periodoLabel).join(', ')}`,estado:'pagado',periodos:per,metodo:metodoSel};
     const iniAntes=inicioHon(c);c.pagos.push(nuevoPago);c.mesesAdeudo=ventanaDesde(iniAntes);
@@ -1480,14 +1535,14 @@ function getReciboUnidad(c,pago,copia){
   const fecha=fechaP?new Date(String(fechaP).slice(0,10)+'T12:00:00').toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'}):new Date().toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'});
   const monto=Number(pago.monto).toLocaleString('es-MX',{minimumFractionDigits:2});
   const logoSrc=document.querySelector('.sidebar-brand-logo img')?.src||'';
-  const per=(pago.periodos&&pago.periodos.length)?pago.periodos.map(periodoLabel).join(', '):'';
+  const _am=/^Abono honorarios (\d{4}-\d{2})$/.exec(pago.tipo||'');const per=(pago.periodos&&pago.periodos.length)?pago.periodos.map(periodoLabel).join(', '):(_am?periodoLabel(_am[1]):'');
   const resg=copia==='resguardo';
   const esc=s=>String(s==null?'':s).replace(/[<>&]/g,'');
   return `<div class="rc-unidad" style="box-sizing:border-box;width:21.59cm;height:13.9cm;padding:0.8cm 1.2cm;font-family:Arial,Helvetica,sans-serif;color:#111;position:relative;overflow:hidden;font-size:11px;">
     <div style="position:absolute;top:0.5cm;right:1.2cm;font-size:9px;font-weight:700;letter-spacing:1px;border:1px solid #6b7280;color:#374151;padding:2px 8px;border-radius:10px">${resg?'COPIA RESGUARDO · CARMEN':'COPIA CLIENTE'}</div>
     <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #1a2236;padding-bottom:8px;margin-top:10px">
       <div style="display:flex;align-items:center;gap:10px">${logoSrc?`<img src="${logoSrc}" style="width:44px;height:44px;object-fit:contain">`:''}<div><div style="font-size:14px;font-weight:800;color:#1a2236">Despacho Contable "Herrera"</div><div style="font-size:9px;color:#6b7280">SERVICIOS CONTABLES Y FISCALES</div></div></div>
-      <div style="text-align:right"><div style="font-size:16px;font-weight:800;color:#7c3aed">RECIBO DE PAGO</div><div style="font-size:11px">Folio: <b>${folio}</b></div><div style="font-size:11px">Fecha: <b>${fecha}</b></div></div>
+      <div style="text-align:right"><div style="font-size:16px;font-weight:800;color:#7c3aed">${/^Abono/.test(pago.tipo||'')?'RECIBO DE ABONO':'RECIBO DE PAGO'}</div><div style="font-size:11px">Folio: <b>${folio}</b></div><div style="font-size:11px">Fecha: <b>${fecha}</b></div></div>
     </div>
     <div style="margin-top:10px;display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px 14px">
       <div><span style="color:#6b7280;font-size:9px">RECIBÍ DE</span><br><b style="font-size:12px">${esc(c.nombre)}</b></div>
@@ -1533,7 +1588,7 @@ function mostrarReciboExtra(id){
 
 let waClienteId=null;
 function openWhatsApp(id){const c=clientes.find(x=>x.id===id);if(!c)return;if(!c.telefono){toast('Sin número de teléfono');return;}waClienteId=id;const meses=getMesesAdeudo(c);document.getElementById('wa-cliente-info').innerHTML=`<strong>${c.nombre}</strong> · 📱 ${c.telefono}${meses>0?` · <span style="color:var(--red);font-weight:700">${meses} mes${meses!==1?'es':''} adeudados</span>`:''}`;document.querySelectorAll('.wa-template').forEach(t=>t.classList.remove('selected'));document.getElementById('wa-mensaje').value='';closeModal('modal-detalle');openModal('modal-whatsapp');}
-function seleccionarTemplate(idx){const c=clientes.find(x=>x.id===waClienteId);if(!c)return;const meses=getMesesAdeudo(c);const total=meses*c.honorarios;const templates=[`Estimado(a) *${c.nombre}*, le saludamos del *Despacho Contable "Herrera"*.\n\nLe informamos que tiene *${meses} mes${meses!==1?'es':''} de honorarios pendiente${meses!==1?'s':''}* por un total de *$${total.toLocaleString('es-MX')}*.\n\nLe pedimos amablemente realizar su pago a la brevedad.\n\n*Despacho Contable "Herrera"*`,`Estimado(a) *${c.nombre}*, confirmamos que hemos recibido su pago correctamente.\n\nGracias por su puntualidad y confianza.\n\n*Despacho Contable "Herrera"*`,`Estimado(a) *${c.nombre}*, su servicio contable ya está listo.\n\nComuníquese con nosotros para coordinar.\n\n*Despacho Contable "Herrera"*`,`Estimado(a) *${c.nombre}*, le recordamos que requerimos su documentación del período.\n\nFavor de hacérnosla llegar a la brevedad.\n\n*Despacho Contable "Herrera"*`,``];document.querySelectorAll('.wa-template').forEach((t,i)=>t.classList.toggle('selected',i===idx));document.getElementById('wa-mensaje').value=templates[idx];}
+function seleccionarTemplate(idx){const c=clientes.find(x=>x.id===waClienteId);if(!c)return;const meses=getMesesAdeudo(c);const total=deudaHon(c);const templates=[`Estimado(a) *${c.nombre}*, le saludamos del *Despacho Contable "Herrera"*.\n\nLe informamos que tiene *${meses} mes${meses!==1?'es':''} de honorarios pendiente${meses!==1?'s':''}* por un total de *$${total.toLocaleString('es-MX')}*.\n\nLe pedimos amablemente realizar su pago a la brevedad.\n\n*Despacho Contable "Herrera"*`,`Estimado(a) *${c.nombre}*, confirmamos que hemos recibido su pago correctamente.\n\nGracias por su puntualidad y confianza.\n\n*Despacho Contable "Herrera"*`,`Estimado(a) *${c.nombre}*, su servicio contable ya está listo.\n\nComuníquese con nosotros para coordinar.\n\n*Despacho Contable "Herrera"*`,`Estimado(a) *${c.nombre}*, le recordamos que requerimos su documentación del período.\n\nFavor de hacérnosla llegar a la brevedad.\n\n*Despacho Contable "Herrera"*`,``];document.querySelectorAll('.wa-template').forEach((t,i)=>t.classList.toggle('selected',i===idx));document.getElementById('wa-mensaje').value=templates[idx];}
 function abrirWhatsApp(){const c=clientes.find(x=>x.id===waClienteId);if(!c||!c.telefono){toast('Sin número');return;}const msg=document.getElementById('wa-mensaje').value.trim();if(!msg){toast('Escribe o selecciona un mensaje');return;}let tel=c.telefono.replace(/[\s\-\(\)]/g,'');if(!tel.startsWith('+')&&!tel.startsWith('52'))tel='52'+tel;tel=tel.replace('+','');window.open(`https://wa.me/${tel}?text=${encodeURIComponent(msg)}`,'_blank');closeModal('modal-whatsapp');}
 
 let chatHistory=[],chatModo='interno',chatIniciado=false;
@@ -1551,7 +1606,7 @@ function iniciarChat(){
   document.getElementById('chat-messages').innerHTML='';
   chatHistory=[];
   const mes=new Date().toLocaleDateString('es-MX',{month:'long',year:'numeric'});
-  const totalAdeudo=clientes.reduce((s,c)=>s+getMesesAdeudo(c)*c.honorarios,0);
+  const totalAdeudo=clientes.reduce((s,c)=>s+deudaHon(c),0);
   const morosos=clientes.filter(c=>getMesesAdeudo(c)>0).length;
   const pendServ=clientes.flatMap(c=>(c.pagos||[]).filter(p=>p.estado==='pendiente')).length;
   addBotMsg(`¡Hola! Soy el asistente interno del *Despacho Contable "Herrera"*.
@@ -1583,14 +1638,14 @@ function buildContexto(){
     const pendServ=pagos.filter(p=>p.estado==='pendiente');
     const ultimoPago=pagos.filter(p=>p.estado==='pagado').sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')).slice(0,1)[0];
     const cobradoEste=pagos.filter(p=>p.fecha&&p.fecha.startsWith(mesActual)&&p.estado==='pagado').reduce((s,p)=>s+p.monto,0);
-    return `• ${c.nombre} | RFC:${c.rfc||'N/A'} | Tel:${c.telefono||'N/A'} | Servicio:${c.servicio||'N/A'} | Honorarios:$${c.honorarios}/mes | Meses adeudados:${meses} | Adeudo honorarios:$${meses*c.honorarios}${pendServ.length>0?` | Servicios pendientes:${pendServ.length} por $${pendServ.reduce((s,p)=>s+p.monto,0).toLocaleString('es-MX')}`:' | Sin servicios pendientes'}${ultimoPago?` | Último pago:${ultimoPago.fecha} $${ultimoPago.monto} (${ultimoPago.descripcion||ultimoPago.tipo})`:''}${cobradoEste>0?` | Cobrado este mes:$${cobradoEste}`:''}`;
+    return `• ${c.nombre} | RFC:${c.rfc||'N/A'} | Tel:${c.telefono||'N/A'} | Servicio:${c.servicio||'N/A'} | Honorarios:$${c.honorarios}/mes | Meses adeudados:${meses} | Adeudo honorarios:$${deudaHon(c)}${pendServ.length>0?` | Servicios pendientes:${pendServ.length} por $${pendServ.reduce((s,p)=>s+p.monto,0).toLocaleString('es-MX')}`:' | Sin servicios pendientes'}${ultimoPago?` | Último pago:${ultimoPago.fecha} $${ultimoPago.monto} (${ultimoPago.descripcion||ultimoPago.tipo})`:''}${cobradoEste>0?` | Cobrado este mes:$${cobradoEste}`:''}`;
   }).join('\n');
   // Build extras summary
   const extrasPend=extras.filter(x=>x.estado==='pendiente');
   const extrasCob=extras.filter(x=>x.estado!=='pendiente');
   const listaExtras=extras.length>0?extras.slice(0,10).map(x=>`• ${x.nombre} | ${x.tipo} | ${x.descripcion||''} | $${x.monto} | ${x.estado==='pendiente'?'PENDIENTE':'Pagado'} | ${x.fecha||''}`).join('\n'):'Sin servicios extra.';
   // Stats
-  const totalAdeudo=clientes.reduce((s,c)=>s+getMesesAdeudo(c)*c.honorarios,0);
+  const totalAdeudo=clientes.reduce((s,c)=>s+deudaHon(c),0);
   const totalPendServ=clientes.flatMap(c=>(c.pagos||[]).filter(p=>p.estado==='pendiente')).reduce((s,p)=>s+p.monto,0);
   const cobradoMes=clientes.flatMap(c=>(c.pagos||[]).filter(p=>p.fecha&&p.fecha.startsWith(mesActual)&&p.estado==='pagado')).reduce((s,p)=>s+p.monto,0);
   const clientesMorosos=clientes.filter(c=>getMesesAdeudo(c)>0).length;
@@ -1629,7 +1684,7 @@ function botLocal(q){
   const pend=clientes.flatMap(c=>(c.pagos||[]).filter(p=>p.estado==='pendiente').map(p=>({c,p})));
   const exs=(extras||[]),exPend=exs.filter(x=>x.estado==='pendiente'),exPag=exs.filter(x=>x.estado!=='pendiente');
   const deudores=clientes.filter(c=>getMesesAdeudo(c)>0).sort((a,b)=>getMesesAdeudo(b)*b.honorarios-getMesesAdeudo(a)*a.honorarios);
-  const totAd=deudores.reduce((s,c)=>s+getMesesAdeudo(c)*c.honorarios,0);
+  const totAd=deudores.reduce((s,c)=>s+deudaHon(c),0);
   const cobMes=pagados.filter(x=>fp(x.p)===mk).reduce((s,x)=>s+(+x.p.monto||0),0)+exPag.filter(x=>String(x.fecha||'').slice(0,7)===mk).reduce((s,x)=>s+(+x.monto||0),0);
   // cliente por nombre
   const stop=new Set(['ESTADO','DE','DEL','LA','EL','DATOS','INFO','INFORMACION','CLIENTE','CUANTO','DEBE','PAGO','PAGOS','QUE','QUIEN','ES','CUANTOS','MESES','ADEUDO','TIENE','SOBRE','DAME','MUESTRAME','BUSCA','PENDIENTES','PENDIENTE','COBROS','HA','PAGADO','Y','A','POR','CUAL','CUALES','REPORTE','TELEFONO','RFC','CORREO']);
@@ -1645,7 +1700,7 @@ function botLocal(q){
   }
   if(has('QUIEN DEBE','DEBEN','MOROSO','ADEUDO','DEUDA','ATRASAD')){
     if(!deudores.length)return'Nadie tiene adeudo de honorarios 🎉';
-    return `*${deudores.length} cliente(s) con adeudo — total ${f(totAd)}*\n`+deudores.slice(0,15).map(c=>`• ${esc(c.nombre)}: ${getMesesAdeudo(c)} mes(es) — ${f(getMesesAdeudo(c)*c.honorarios)}`).join('\n')+(deudores.length>15?`\n…y ${deudores.length-15} más (ver pestaña Cobranza)`:'');
+    return `*${deudores.length} cliente(s) con adeudo — total ${f(totAd)}*\n`+deudores.slice(0,15).map(c=>`• ${esc(c.nombre)}: ${getMesesAdeudo(c)} mes(es) — ${f(deudaHon(c))}`).join('\n')+(deudores.length>15?`\n…y ${deudores.length-15} más (ver pestaña Cobranza)`:'');
   }
   if(has('PENDIENTE','POR COBRAR','FALTA')){
     const tot=pend.reduce((s,x)=>s+(+x.p.monto||0),0)+exPend.reduce((s,x)=>s+(+x.monto||0),0);

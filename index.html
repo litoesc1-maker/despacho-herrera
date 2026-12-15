@@ -274,7 +274,7 @@ tbody tr:last-child td{border-bottom:none;}tbody tr:hover{background:#fafbff;}
       <div class="kpi-card"><div class="kpi-top"><span class="kpi-lbl">Servicios pendientes</span><div class="kpi-ico ico-yellow">📋</div></div><div class="kpi-val" id="cob-mayor">$0</div><div class="kpi-sub" id="cob-mayor-nombre">—</div></div>
     </div>
     <div class="card">
-      <div class="card-header"><div><div class="card-title">Control de Cobranza</div><div class="card-sub">Clientes con honorarios pendientes</div></div></div>
+      <div class="card-header"><div><div class="card-title">Control de Cobranza</div><div class="card-sub">Clientes con honorarios pendientes</div></div><button class="btn btn-outline btn-sm" onclick="openWaMasivo()">📲 Recordar a deudores</button></div>
       <div class="filters">
         <div class="search-box"><svg width="14" height="14" fill="none" stroke="#9ca3af" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" id="search-cobranza" placeholder="Buscar cliente..." oninput="renderCobranza()"></div>
         <div class="filter-tabs"><div class="ftab active" onclick="setCobFilter('todos',this)">Todos</div><div class="ftab" onclick="setCobFilter('1',this)">1 mes</div><div class="ftab" onclick="setCobFilter('2',this)">2 meses</div><div class="ftab" onclick="setCobFilter('3',this)">3+ meses</div></div>
@@ -542,18 +542,31 @@ tbody tr:last-child td{border-bottom:none;}tbody tr:hover{background:#fafbff;}
   <div class="modal-header"><div class="modal-title">💬 Enviar por WhatsApp</div><div class="modal-close" onclick="closeModal('modal-whatsapp')">✕</div></div>
   <div class="modal-body">
     <div id="wa-cliente-info" style="background:var(--bg);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:13px;"></div>
-    <div class="form-group" style="margin-bottom:12px;"><label class="form-label">Mensaje predefinido</label>
-      <div style="margin-top:6px;">
-        <div class="wa-template" onclick="seleccionarTemplate(0)"><div class="wa-template-titulo">📋 Recordatorio de pago</div><div class="wa-template-desc">Aviso de honorarios pendientes</div></div>
-        <div class="wa-template" onclick="seleccionarTemplate(1)"><div class="wa-template-titulo">✅ Confirmación de pago</div><div class="wa-template-desc">Agradecimiento por pago recibido</div></div>
-        <div class="wa-template" onclick="seleccionarTemplate(2)"><div class="wa-template-titulo">📄 Servicio listo</div><div class="wa-template-desc">Declaración o trámite terminado</div></div>
-        <div class="wa-template" onclick="seleccionarTemplate(3)"><div class="wa-template-titulo">🗓 Documentos requeridos</div><div class="wa-template-desc">Aviso para entregar información</div></div>
-        <div class="wa-template" onclick="seleccionarTemplate(4)"><div class="wa-template-titulo">💬 Mensaje en blanco</div><div class="wa-template-desc">Escribe tu propio mensaje</div></div>
-      </div>
-    </div>
+    <div class="form-group" style="margin-bottom:12px;"><label class="form-label" style="display:flex;justify-content:space-between;align-items:center">Mensaje predefinido <a href="javascript:void 0" onclick="waEditorAbrir()" style="font-size:12px;color:#2563eb;text-decoration:none;font-weight:600">✏️ Editar plantillas</a></label><div id="wa-tpl-lista" style="margin-top:6px;max-height:230px;overflow:auto"></div></div>
     <div class="form-group"><label class="form-label">Mensaje (editable)</label><textarea id="wa-mensaje" rows="5" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-family:var(--font-body);font-size:13px;color:var(--text);outline:none;resize:vertical;" placeholder="Selecciona plantilla o escribe..."></textarea></div>
   </div>
   <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('modal-whatsapp')">Cancelar</button><button class="btn btn-primary" onclick="abrirWhatsApp()" style="background:#25d366;border:none;">💬 Abrir en WhatsApp</button></div>
+</div></div>
+
+<!-- MODAL EDITOR DE PLANTILLAS WHATSAPP -->
+<div class="modal-overlay" id="modal-wa-tpl"><div class="modal" style="max-width:520px">
+  <div class="modal-header"><div class="modal-title">✏️ Editar plantillas de WhatsApp</div><div class="modal-close" onclick="closeModal('modal-wa-tpl')">✕</div></div>
+  <div class="modal-body">
+    <div class="form-group" style="margin-bottom:10px"><label class="form-label">Plantilla</label><select class="form-select" id="wa-ed-sel" onchange="waEditorCargar()"></select></div>
+    <div class="form-group"><label class="form-label">Texto</label><textarea id="wa-ed-txt" rows="8" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:13px;resize:vertical"></textarea></div>
+    <div style="font-size:11.5px;color:#64748b;margin-top:8px;line-height:1.6">Variables que se llenan solas: <b>{nombre}</b> <b>{meses}</b> <b>{mesesTxt}</b> <b>{total}</b> (honorarios) <b>{otros}</b> (otros trámites) <b>{saldo}</b> (todo lo que debe) <b>{mensualidad}</b> <b>{ultimo_monto}</b> <b>{ultimo_fecha}</b> <b>{ultimo_folio}</b>. Usa *texto* para negritas.</div>
+  </div>
+  <div class="modal-footer"><button class="btn btn-outline" onclick="waEditorRestaurar()">Restaurar original</button><button class="btn btn-success" onclick="waEditorGuardar()">Guardar</button></div>
+</div></div>
+
+<!-- MODAL RECORDATORIOS A DEUDORES -->
+<div class="modal-overlay" id="modal-wa-masivo"><div class="modal" style="max-width:620px">
+  <div class="modal-header"><div class="modal-title">📲 Recordar a deudores por WhatsApp</div><div class="modal-close" onclick="closeModal('modal-wa-masivo')">✕</div></div>
+  <div class="modal-body">
+    <div class="form-group" style="margin-bottom:10px"><label class="form-label">Mensaje</label><select class="form-select" id="wa-mas-tpl" onchange="renderWaMasivo()"><option value="auto">Automático (amable; firme si debe 2+ meses)</option><option value="rec">Recordatorio de honorarios</option><option value="firme">Segundo aviso</option><option value="otros">Trámites pendientes de pago</option></select></div>
+    <div style="font-size:12px;color:#64748b;margin-bottom:10px">WhatsApp no permite enviar a todos de una vez. Pulsa <b>Enviar</b> en cada cliente: se abre su chat con el mensaje listo y solo das Enviar en WhatsApp.</div>
+    <div id="wa-mas-lista" style="max-height:380px;overflow:auto"></div>
+  </div>
 </div></div>
 
 <!-- MODAL SERVICIO EXTRA -->
@@ -1586,11 +1599,56 @@ function mostrarReciboExtra(id){
   openModal('modal-recibo');previsualizarRecibo();
 }
 
-let waClienteId=null;
-function openWhatsApp(id){const c=clientes.find(x=>x.id===id);if(!c)return;if(!c.telefono){toast('Sin número de teléfono');return;}waClienteId=id;const meses=getMesesAdeudo(c);document.getElementById('wa-cliente-info').innerHTML=`<strong>${c.nombre}</strong> · 📱 ${c.telefono}${meses>0?` · <span style="color:var(--red);font-weight:700">${meses} mes${meses!==1?'es':''} adeudados</span>`:''}`;document.querySelectorAll('.wa-template').forEach(t=>t.classList.remove('selected'));document.getElementById('wa-mensaje').value='';closeModal('modal-detalle');openModal('modal-whatsapp');}
-function seleccionarTemplate(idx){const c=clientes.find(x=>x.id===waClienteId);if(!c)return;const meses=getMesesAdeudo(c);const total=deudaHon(c);const templates=[`Estimado(a) *${c.nombre}*, le saludamos del *Despacho Contable "Herrera"*.\n\nLe informamos que tiene *${meses} mes${meses!==1?'es':''} de honorarios pendiente${meses!==1?'s':''}* por un total de *$${total.toLocaleString('es-MX')}*.\n\nLe pedimos amablemente realizar su pago a la brevedad.\n\n*Despacho Contable "Herrera"*`,`Estimado(a) *${c.nombre}*, confirmamos que hemos recibido su pago correctamente.\n\nGracias por su puntualidad y confianza.\n\n*Despacho Contable "Herrera"*`,`Estimado(a) *${c.nombre}*, su servicio contable ya está listo.\n\nComuníquese con nosotros para coordinar.\n\n*Despacho Contable "Herrera"*`,`Estimado(a) *${c.nombre}*, le recordamos que requerimos su documentación del período.\n\nFavor de hacérnosla llegar a la brevedad.\n\n*Despacho Contable "Herrera"*`,``];document.querySelectorAll('.wa-template').forEach((t,i)=>t.classList.toggle('selected',i===idx));document.getElementById('wa-mensaje').value=templates[idx];}
-function abrirWhatsApp(){const c=clientes.find(x=>x.id===waClienteId);if(!c||!c.telefono){toast('Sin número');return;}const msg=document.getElementById('wa-mensaje').value.trim();if(!msg){toast('Escribe o selecciona un mensaje');return;}let tel=c.telefono.replace(/[\s\-\(\)]/g,'');if(!tel.startsWith('+')&&!tel.startsWith('52'))tel='52'+tel;tel=tel.replace('+','');window.open(`https://wa.me/${tel}?text=${encodeURIComponent(msg)}`,'_blank');closeModal('modal-whatsapp');}
-
+let waClienteId=null,waTplSel=null;
+const WA_TPL=[
+ {id:'rec',ic:'📋',t:'Recordatorio de honorarios',d:'Meses pendientes y monto',x:'Estimado(a) *{nombre}*, le saludamos del *Despacho Contable "Herrera"*.\n\nLe recordamos que tiene pendientes sus honorarios de *{mesesTxt}* ({meses} mes(es)) por un total de *{total}*.\n\nLe agradeceremos realizar su pago a la brevedad. Si ya lo realizó, por favor compártanos su comprobante.\n\nGracias.\n*Despacho Contable "Herrera"*'},
+ {id:'firme',ic:'⚠️',t:'Segundo aviso de adeudo',d:'Para 2 o más meses pendientes',x:'Estimado(a) *{nombre}*, le escribimos del *Despacho Contable "Herrera"*.\n\nA la fecha mantiene un adeudo de *{meses} meses* de honorarios (*{mesesTxt}*) por *{total}*.\n\nLe pedimos regularizar su situación esta semana, o comunicarse con nosotros para acordar una forma de pago.\n\nQuedamos atentos.\n*Despacho Contable "Herrera"*'},
+ {id:'otros',ic:'🧾',t:'Trámites pendientes de pago',d:'Facturas y servicios por cobrar',x:'Estimado(a) *{nombre}*, le saludamos del *Despacho Contable "Herrera"*.\n\nTiene pendiente el pago de:\n{otros}\n\nPuede liquidarlo en efectivo o por transferencia. Quedamos a sus órdenes.\n*Despacho Contable "Herrera"*'},
+ {id:'conf',ic:'✅',t:'Confirmación de pago',d:'Agradece el último pago registrado',x:'Estimado(a) *{nombre}*, confirmamos que recibimos su pago de *{ultimo_monto}* el {ultimo_fecha} (recibo *{ultimo_folio}*).\n\nGracias por su puntualidad y confianza.\n*Despacho Contable "Herrera"*'},
+ {id:'abono',ic:'💵',t:'Abono recibido',d:'Confirma abono y saldo restante',x:'Estimado(a) *{nombre}*, registramos su abono de *{ultimo_monto}* (recibo *{ultimo_folio}*).\n\nSu saldo pendiente es de *{saldo}*. Gracias por su pago.\n*Despacho Contable "Herrera"*'},
+ {id:'listo',ic:'📄',t:'Servicio listo',d:'Declaración o trámite terminado',x:'Estimado(a) *{nombre}*, su servicio contable ya está listo.\n\nComuníquese con nosotros para coordinar la entrega.\n\n*Despacho Contable "Herrera"*'},
+ {id:'factura',ic:'🧾',t:'Factura emitida',d:'Avisa que su factura está lista',x:'Estimado(a) *{nombre}*, le informamos que su factura por *{ultimo_monto}* ya fue emitida. Se la hacemos llegar por este medio.\n\n*Despacho Contable "Herrera"*'},
+ {id:'docs',ic:'🗓',t:'Documentos requeridos',d:'Aviso para entregar información',x:'Estimado(a) *{nombre}*, le recordamos que requerimos su documentación del periodo (facturas, estados de cuenta y comprobantes).\n\nFavor de hacérnosla llegar a la brevedad para presentar a tiempo sus obligaciones.\n\n*Despacho Contable "Herrera"*'},
+ {id:'seg',ic:'👋',t:'Seguimiento / saludo',d:'Mensaje cordial de contacto',x:'Buen día *{nombre}*, le escribimos del *Despacho Contable "Herrera"* para dar seguimiento a su asunto. Quedamos atentos a cualquier duda.\n\nSaludos.'},
+ {id:'libre',ic:'💬',t:'Mensaje en blanco',d:'Escribe tu propio mensaje',x:''}
+];
+function waTexto(id){let m={};try{m=JSON.parse(localStorage.getItem('dch_wa_tpl')||'{}');}catch(e){}const b=WA_TPL.find(t=>t.id===id);return m[id]!=null?m[id]:(b?b.x:'');}
+function waVars(c){
+  const pend=mesesPendientes(c),otros=(c.pagos||[]).filter(p=>p.estado==='pendiente'),hon=deudaHon(c),ot=otros.reduce((t,p)=>t+(+p.monto||0),0);
+  const ult=(c.pagos||[]).filter(p=>p.estado!=='pendiente').sort((a,b)=>String(b.fechaPago||b.fecha||'').localeCompare(String(a.fechaPago||a.fecha||''))||(b.folio||0)-(a.folio||0))[0];
+  const fe=ult?String(ult.fechaPago||ult.fecha||'').slice(0,10).split('-').reverse().join('/'):'—';
+  return{nombre:c.nombre,meses:pend.length,mesesTxt:rangoMeses(pend)||'—',total:fmt(hon),mensualidad:fmt(c.honorarios||0),
+    otros:otros.length?otros.map(p=>'• '+abonoMeta(p).base+': '+fmt(p.monto)).join('\n'):'—',saldo:fmt(hon+ot),
+    ultimo_monto:ult?fmt(ult.monto):'—',ultimo_fecha:fe,ultimo_folio:ult?fmtFolio(ult):'—'};
+}
+function waRender(txt,c){const v=waVars(c);return String(txt).replace(/\{(\w+)\}/g,(m,k)=>v[k]!=null?v[k]:m);}
+function waTelefono(t){const d=String(t||'').replace(/\D/g,'');return d.length===10?'52'+d:d;}
+function waLogGet(){try{return JSON.parse(localStorage.getItem('dch_wa_log')||'{}');}catch(e){return{};}}
+function waLogSet(cid,tpl){const L=waLogGet();L[cid]={f:hoyLocal(),t:tpl};try{localStorage.setItem('dch_wa_log',JSON.stringify(L));}catch(e){}}
+function waRecomendada(c){const m=getMesesAdeudo(c),o=(c.pagos||[]).some(p=>p.estado==='pendiente');return m>=2?'firme':m>=1?'rec':o?'otros':'conf';}
+function renderWaLista(){document.getElementById('wa-tpl-lista').innerHTML=WA_TPL.map(t=>`<div class="wa-template${waTplSel===t.id?' selected':''}" onclick="seleccionarTemplate('${t.id}')"><div class="wa-template-titulo">${t.ic} ${t.t}</div><div class="wa-template-desc">${t.d}</div></div>`).join('');}
+function openWhatsApp(id){if(!exige('cobrar'))return;const c=clientes.find(x=>x.id===id);if(!c)return;if(!c.telefono){toast('Este cliente no tiene teléfono');return;}waClienteId=id;
+  const meses=getMesesAdeudo(c),lg=waLogGet()[id];
+  document.getElementById('wa-cliente-info').innerHTML=`<strong>${c.nombre}</strong> · 📱 ${c.telefono}${meses>0?` · <span style="color:var(--red);font-weight:700">${meses} mes${meses!==1?'es':''} adeudados</span>`:''}${lg?`<div style="font-size:11.5px;color:#64748b;margin-top:3px">Último WhatsApp enviado: ${lg.f.split('-').reverse().join('/')}</div>`:''}`;
+  closeModal('modal-detalle');openModal('modal-whatsapp');seleccionarTemplate(waRecomendada(c));}
+function seleccionarTemplate(id){const c=clientes.find(x=>x.id===waClienteId);if(!c)return;waTplSel=id;renderWaLista();document.getElementById('wa-mensaje').value=waRender(waTexto(id),c);}
+function abrirWhatsApp(){const c=clientes.find(x=>x.id===waClienteId);if(!c||!c.telefono){toast('Sin número');return;}const msg=document.getElementById('wa-mensaje').value.trim();if(!msg){toast('Escribe o selecciona un mensaje');return;}
+  window.open('https://wa.me/'+waTelefono(c.telefono)+'?text='+encodeURIComponent(msg),'_blank');waLogSet(c.id,waTplSel);try{logAccion('WhatsApp enviado',c.nombre+' · '+((WA_TPL.find(t=>t.id===waTplSel)||{}).t||'mensaje'));}catch(e){}closeModal('modal-whatsapp');}
+// editor de plantillas
+function waEditorAbrir(){const s=document.getElementById('wa-ed-sel');s.innerHTML=WA_TPL.filter(t=>t.id!=='libre').map(t=>`<option value="${t.id}">${t.ic} ${t.t}</option>`).join('');s.value=(waTplSel&&waTplSel!=='libre')?waTplSel:'rec';waEditorCargar();openModal('modal-wa-tpl');}
+function waEditorCargar(){document.getElementById('wa-ed-txt').value=waTexto(document.getElementById('wa-ed-sel').value);}
+function waEditorGuardar(){if(!exige('editar'))return;const id=document.getElementById('wa-ed-sel').value;let m={};try{m=JSON.parse(localStorage.getItem('dch_wa_tpl')||'{}');}catch(e){}m[id]=document.getElementById('wa-ed-txt').value;try{localStorage.setItem('dch_wa_tpl',JSON.stringify(m));}catch(e){}toast('Plantilla guardada ✓');closeModal('modal-wa-tpl');if(waClienteId)seleccionarTemplate(waTplSel);}
+function waEditorRestaurar(){const id=document.getElementById('wa-ed-sel').value;let m={};try{m=JSON.parse(localStorage.getItem('dch_wa_tpl')||'{}');}catch(e){}delete m[id];try{localStorage.setItem('dch_wa_tpl',JSON.stringify(m));}catch(e){}waEditorCargar();toast('Plantilla restaurada');}
+// recordatorios a deudores
+function openWaMasivo(){if(!exige('cobrar'))return;renderWaMasivo();openModal('modal-wa-masivo');}
+function renderWaMasivo(){
+  const sel=document.getElementById('wa-mas-tpl').value,lg=waLogGet(),hoy=hoyLocal();
+  const L=clientes.map(c=>({c,m:getMesesAdeudo(c),d:deudaHon(c),o:(c.pagos||[]).filter(p=>p.estado==='pendiente').reduce((t,p)=>t+(+p.monto||0),0)})).filter(x=>x.m>0||x.o>0).sort((a,b)=>(b.d+b.o)-(a.d+a.o));
+  document.getElementById('wa-mas-lista').innerHTML=L.length?L.map(({c,m,d,o})=>{const e=lg[c.id],hoyEnv=e&&e.f===hoy;
+    return `<div style="display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid #eef0f4"><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:13px">${String(c.nombre).replace(/</g,'&lt;')}</div><div style="font-size:11.5px;color:#64748b">${m>0?m+' mes(es) · '+fmt(d):''}${m>0&&o>0?' · ':''}${o>0?'otros '+fmt(o):''}${e?' · último aviso '+e.f.split('-').reverse().join('/'):''}</div></div>${c.telefono?`<button class="btn btn-sm" style="background:${hoyEnv?'#e5e7eb;color:#475569':'#25d366;color:#fff'};border:none" onclick="enviarWaMasivo('${c.id}')">${hoyEnv?'Enviado hoy ✓':'💬 Enviar'}</button>`:'<span style="font-size:11.5px;color:#b45309">Sin teléfono</span>'}</div>`;}).join(''):'<div style="padding:24px;text-align:center;color:#94a3b8">No hay clientes con adeudo 🎉</div>';
+}
+function enviarWaMasivo(cid){const c=clientes.find(x=>x.id===cid);if(!c||!c.telefono)return;let t=document.getElementById('wa-mas-tpl').value;if(t==='auto')t=getMesesAdeudo(c)>=2?'firme':getMesesAdeudo(c)>=1?'rec':'otros';
+  window.open('https://wa.me/'+waTelefono(c.telefono)+'?text='+encodeURIComponent(waRender(waTexto(t),c)),'_blank');waLogSet(cid,t);try{logAccion('WhatsApp enviado',c.nombre+' · '+((WA_TPL.find(x=>x.id===t)||{}).t||''));}catch(e){}renderWaMasivo();}
 let chatHistory=[],chatModo='interno',chatIniciado=false;
 function toggleChat(){
   const win=document.getElementById('chat-window');

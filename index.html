@@ -346,7 +346,7 @@ tbody tr:last-child td{border-bottom:none;}tbody tr:hover{background:#fafbff;}
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input class="form-input" id="ho-buscar" placeholder="Buscar cliente..." oninput="renderHonorarios()" style="width:170px">
           <span id="ho-seg" style="display:inline-flex;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden"></span>
           <span style="font-size:14px;white-space:nowrap"><a href="javascript:void 0" onclick="hoNav(-1)" style="text-decoration:none;font-size:18px">‹</a> <b id="ho-anio" style="display:inline-block;min-width:78px;text-align:center"></b> <a href="javascript:void 0" onclick="hoNav(1)" style="text-decoration:none;font-size:18px">›</a></span>
-          <button class="btn btn-primary btn-sm" onclick="openHon()">+ Cliente</button></div></div>
+          <button class="btn btn-outline btn-sm" onclick="plantillaDescargar()" title="Descarga todos tus clientes en un archivo para llenar en Excel">⬇️ Plantilla</button><button class="btn btn-outline btn-sm" onclick="document.getElementById('pl-file').click()" title="Carga la plantilla ya llena">⬆️ Cargar plantilla</button><input type="file" id="pl-file" accept=".csv,text/csv" style="display:none" onchange="plantillaArchivo(this)"><button class="btn btn-primary btn-sm" onclick="openHon()">+ Cliente</button></div></div>
       <div id="ho-filtros" style="padding:10px 20px 0;display:flex;gap:8px;flex-wrap:wrap"></div>
       <div id="ho-leyenda" style="padding:8px 20px 0;font-size:12px;color:#64748b"></div>
       <div class="table-wrap"><table><thead><tr id="ho-head"></tr></thead><tbody id="ho-body"></tbody></table></div>
@@ -1901,6 +1901,77 @@ init();
   function init(){montar('f-inicio');montar('hon-inicio');}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
+
+/* ===== Carga masiva: plantilla CSV (Excel) ===== */
+function plantillaDescargar(){
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const L=clientes.slice().sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre),'es'));
+  const filas=L.map(c=>{const ini=c.inicioHon&&/^\d{4}-\d{2}$/.test(c.inicioHon)?c.inicioHon:'';return [c.nombre,c.honorarios||'',ini?ini.slice(0,4):'',ini?parseInt(ini.slice(5),10):'',c.telefono||''];});
+  const csv='﻿Cliente (NO cambiar),Mensualidad,Año de inicio,Mes de inicio (1-12),Teléfono (10 dígitos)\r\n'+filas.map(r=>r.map(q).join(',')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='plantilla_clientes_'+ymAct()+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
+  toast('Plantilla descargada ('+L.length+' clientes)');
+}
+function csvParse(t){
+  t=String(t).replace(/^﻿/,'');const first=t.split(/\r?\n/)[0]||'';const sep=(first.split(';').length>first.split(',').length)?';':',';
+  const rows=[];let r=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++;}else q=false;}else f+=ch;}
+    else if(ch==='"')q=true;else if(ch===sep){r.push(f);f='';}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(f);rows.push(r);r=[];f='';}
+    else f+=ch;}
+  if(f!==''||r.length){r.push(f);rows.push(r);}
+  return rows.filter(x=>x.some(v=>String(v).trim()!==''));
+}
+function plantillaAnalizar(texto){
+  const rows=csvParse(texto);if(rows.length<2)return {error:'El archivo está vacío o no tiene el formato de la plantilla'};
+  const out={cambios:[],noEncontrados:[],omitidos:0,errores:[]};
+  const porNombre=new Map();clientes.forEach(c=>porNombre.set(normNombre(c.nombre),c));
+  rows.slice(1).forEach((r,i)=>{
+    const nom=String(r[0]||'').trim();if(!nom)return;
+    const c=porNombre.get(normNombre(nom));if(!c){out.noEncontrados.push(nom);return;}
+    const montoTxt=String(r[1]||'').replace(/[$\s,]/g,'');const anioTxt=String(r[2]||'').trim(),mesTxt=String(r[3]||'').trim();const tel=String(r[4]||'').replace(/\D/g,'');
+    const cam={c,fila:i+2};
+    if(montoTxt!==''){const m=parseFloat(montoTxt);if(isNaN(m)||m<0){out.errores.push('Fila '+(i+2)+' ('+nom+'): mensualidad no válida');return;}if(m!==(c.honorarios||0))cam.honorarios=m;}
+    if(anioTxt!==''||mesTxt!==''){
+      let ini=null;const mm=anioTxt.match(/^(\d{4})-(\d{1,2})$/);
+      if(mm){ini=mm[1]+'-'+String(mm[2]).padStart(2,'0');}
+      else{const a=parseInt(anioTxt,10),m=parseInt(mesTxt,10);if(a>=2000&&a<=2100&&m>=1&&m<=12)ini=a+'-'+String(m).padStart(2,'0');}
+      if(!ini||!/^\d{4}-(0[1-9]|1[0-2])$/.test(ini)){out.errores.push('Fila '+(i+2)+' ('+nom+'): año/mes de inicio no válidos');return;}
+      if(ini>ymAct())ini=ymAct();
+      if(ini!==c.inicioHon)cam.inicioHon=ini;
+    }
+    if(tel!==''){if(tel.length<10){out.errores.push('Fila '+(i+2)+' ('+nom+'): teléfono de menos de 10 dígitos');return;}const t10=tel.slice(-10);if(t10!==String(c.telefono||'').replace(/\D/g,'').slice(-10))cam.telefono=t10;}
+    if(cam.honorarios!==undefined||cam.inicioHon!==undefined||cam.telefono!==undefined)out.cambios.push(cam);else out.omitidos++;
+  });
+  return out;
+}
+async function plantillaAplicar(res){
+  const tocados=[];
+  res.cambios.forEach(x=>{const c=x.c;
+    if(x.honorarios!==undefined)c.honorarios=x.honorarios;
+    if(x.inicioHon!==undefined){c.inicioHon=x.inicioHon;c.mesesAdeudo=ventanaDesde(x.inicioHon);}
+    if(x.telefono!==undefined)c.telefono=x.telefono;
+    tocados.push(c);});
+  saveData();logAccion('Carga masiva de plantilla',tocados.length+' clientes actualizados');
+  sbBgSync(async()=>{for(let i=0;i<tocados.length;i+=10)await Promise.all(tocados.slice(i,i+10).map(c=>sbUpsertCliente(c)));});
+  try{renderHonorarios();renderDashboard();renderClientes();renderCobranza();}catch(e){}
+  return tocados.length;
+}
+async function plantillaCargarTexto(texto){
+  if(!exige('editar'))return null;
+  const res=plantillaAnalizar(texto);if(res.error){toast(res.error);return res;}
+  if(!res.cambios.length){alert('No hay cambios que cargar.'+(res.noEncontrados.length?'\n\nNo se encontraron '+res.noEncontrados.length+' nombres (no los cambies en la plantilla).':'')+(res.errores.length?'\n\nProblemas:\n'+res.errores.slice(0,10).join('\n'):''));return res;}
+  let msg='Se van a actualizar '+res.cambios.length+' clientes.';
+  if(res.noEncontrados.length)msg+='\n\nNo se encontraron '+res.noEncontrados.length+' nombres (se ignoran): '+res.noEncontrados.slice(0,5).join(', ')+(res.noEncontrados.length>5?'…':'');
+  if(res.errores.length)msg+='\n\n'+res.errores.length+' filas con problemas (se ignoran):\n'+res.errores.slice(0,8).join('\n');
+  msg+='\n\n¿Cargar los cambios?';
+  if(!confirm(msg))return res;
+  const n=await plantillaAplicar(res);toast('✓ '+n+' clientes actualizados');showSync('Guardado ✓',true);return res;
+}
+function plantillaArchivo(inp){
+  const f=inp.files&&inp.files[0];if(!f)return;
+  const rd=new FileReader();rd.onload=()=>{plantillaCargarTexto(String(rd.result));inp.value='';};rd.readAsText(f,'utf-8');
+}
 </script>
 <style>@keyframes sbpulse{0%,100%{opacity:1}50%{opacity:.3}}</style>
 </body>

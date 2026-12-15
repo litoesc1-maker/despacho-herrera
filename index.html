@@ -1878,6 +1878,29 @@ async function init(){
 }
 init();
 
+
+/* Selector de mes + año (permite años anteriores) */
+(function(){
+  const MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  function montar(id){
+    const inp=document.getElementById(id);if(!inp||inp.dataset.my)return;inp.dataset.my='1';
+    const wrap=document.createElement('div');wrap.style.cssText='display:flex;gap:8px';
+    const sm=document.createElement('select'),sy=document.createElement('select');
+    sm.className=sy.className='form-input';sm.style.flex='1.4';sy.style.flex='1';
+    MES.forEach((m,i)=>{const o=document.createElement('option');o.value=String(i+1).padStart(2,'0');o.textContent=m.charAt(0).toUpperCase()+m.slice(1);sm.appendChild(o);});
+    const y0=new Date().getFullYear();
+    for(let y=y0+1;y>=y0-20;y--){const o=document.createElement('option');o.value=y;o.textContent=y;sy.appendChild(o);}
+    inp.style.display='none';inp.parentNode.insertBefore(wrap,inp);wrap.appendChild(sm);wrap.appendChild(sy);
+    const proto=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+    function pinta(v){if(/^\d{4}-\d{2}$/.test(v||'')){sy.value=v.slice(0,4);sm.value=v.slice(5);}}
+    Object.defineProperty(inp,'value',{get(){return proto.get.call(inp);},set(v){proto.set.call(inp,v);pinta(v);}});
+    function cambia(){proto.set.call(inp,sy.value+'-'+sm.value);inp.dispatchEvent(new Event('input',{bubbles:true}));}
+    sm.onchange=sy.onchange=cambia;
+    const v0=proto.get.call(inp);if(v0)pinta(v0);else{sy.value=y0;sm.value=String(new Date().getMonth()+1).padStart(2,'0');}
+  }
+  function init(){montar('f-inicio');montar('hon-inicio');}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
 </script>
 <style>@keyframes sbpulse{0%,100%{opacity:1}50%{opacity:.3}}</style>
 </body>
